@@ -40,6 +40,8 @@ rules:
   unique-config-entry: done
 
   # Higher tiers are not a goal, these happen to be in place already
+  discovery: done
+  discovery-update-info: done
   config-entry-unloading: done
   diagnostics: done
   entity-category: done

@@ -29,6 +29,8 @@ SEEDS = [
     b"LCD,MainSDI,../../transports/0/record,f1,f/2",
     b"\xff\xfe\x00\x00not utf-8",
     b"9" * 40,
+    b"capabilities=cameraControl\nunique id=00112233445566778899AABBCCDDEEFF\ndevice name=Cam",
+    b"capabilities=cameraControl\nunique id=../../x\nconnected device",
 ]
 
 

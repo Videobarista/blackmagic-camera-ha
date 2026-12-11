@@ -6,7 +6,7 @@ fuzzed on its own (see tests/fuzz/fuzz_camera_data.py).
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 import ipaddress
 import json
 import logging
@@ -28,6 +28,8 @@ _HOSTNAME = re.compile(
 # ASCII digits only: str.isdigit() also accepts "²" and friends, which int()
 # then refuses.
 _DIGITS = re.compile(r"[0-9]{1,10}")
+# The "unique id" a camera announces over Bonjour (hex).
+_UNIQUE_ID = re.compile(r"[0-9a-f]{8,64}")
 
 
 def _port(value: str) -> int | None:
@@ -170,3 +172,31 @@ def bounded_count(value: Any) -> int:
     if not isinstance(value, int) or isinstance(value, bool):
         return 0
     return max(0, min(value, MAX_SUB_DEVICES))
+
+
+def parse_camera_txt(properties: Mapping[str, Any]) -> dict[str, str] | None:
+    """Return camera details from a Bonjour (mDNS) TXT record.
+
+    Blackmagic cameras announce their web media manager as _http._tcp with
+    "capabilities=cameraControl" and a stable "unique id". Anything else
+    returns None, so other web servers on the network are ignored.
+    """
+
+    def text(key: str) -> str:
+        value = properties.get(key)
+        if isinstance(value, bytes):
+            value = value.decode("utf-8", errors="replace")
+        return "" if value is None else str(value)[:MAX_TEXT_LENGTH].strip()
+
+    if "cameracontrol" not in text("capabilities").lower():
+        return None
+    unique_id = text("unique id").lower()
+    if not _UNIQUE_ID.fullmatch(unique_id):
+        return None
+    product = text("product name") or text("name")
+    return {
+        "unique_id": unique_id,
+        "name": text("device name") or product or "Blackmagic camera",
+        "product": product or "Blackmagic camera",
+        "firmware": text("release version"),
+    }

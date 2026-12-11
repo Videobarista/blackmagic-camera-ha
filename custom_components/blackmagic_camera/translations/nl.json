@@ -1,5 +1,6 @@
 {
   "config": {
+    "flow_title": "{name}",
     "step": {
       "user": {
         "title": "Verbinden met een Blackmagic-camera",
@@ -36,6 +37,18 @@
           "username": "Alleen nodig als secure login is ingesteld in Blackmagic Camera Setup.",
           "password": "Alleen nodig als secure login is ingesteld in Blackmagic Camera Setup."
         }
+      },
+      "discovery_confirm": {
+        "title": "Blackmagic-camera gevonden",
+        "description": "**{name}** ({product}, firmware {firmware}) op {host} toevoegen?\n\nEr gaat niets naar de camera totdat je op **Verzenden** klikt."
+      },
+      "discovery_auth": {
+        "title": "Inloggen op {name}",
+        "description": "Deze camera accepteert alleen HTTPS met een login (web media manager **Enabled with security only**). Vul de gebruikersnaam en het wachtwoord in van Secure login in Blackmagic Camera Setup. Het certificaat van de camera wordt bij de eerste verbinding onthouden.",
+        "data": {
+          "username": "Gebruikersnaam",
+          "password": "Wachtwoord"
+        }
       }
     },
     "error": {
@@ -48,7 +61,9 @@
     },
     "abort": {
       "already_configured": "Deze camera is al geconfigureerd.",
-      "reconfigure_successful": "De verbinding is bijgewerkt."
+      "reconfigure_successful": "De verbinding is bijgewerkt.",
+      "not_blackmagic_camera": "Dit apparaat is geen Blackmagic-camera met camerabediening.",
+      "already_in_progress": "Deze camera wordt al ingesteld."
     }
   },
   "options": {

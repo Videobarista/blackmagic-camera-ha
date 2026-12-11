@@ -92,6 +92,25 @@ diagnostics file to an issue.
 
 ## Configuration
 
+### Automatic discovery
+
+Cameras announce themselves on the network (Bonjour), so Home Assistant finds
+them by itself: under **Settings → Devices & services** a discovered
+**Blackmagic Camera** appears with the camera's name. Select **Add** and
+confirm. A camera set to *Enabled with security only* then asks for the
+username and password from Secure login; HTTPS and certificate pinning are
+set up for you.
+
+- Nothing is sent to the camera until you confirm.
+- When the camera gets a new IP address, Home Assistant follows it.
+- Cameras added by hand are recognised and not offered again.
+
+Discovery needs the camera and Home Assistant on the same network segment
+(mDNS does not cross VLANs without an mDNS reflector). Otherwise add the
+camera by hand.
+
+### Adding by hand
+
 **Settings → Devices & services → Add integration → Blackmagic Camera**
 
 | Field | Description |
@@ -222,7 +241,9 @@ What the integration does to protect your camera and Home Assistant:
 - **Gentle on the camera**: at most 4 requests at a time, one command at a
   time, and back-off while the camera is offline.
 - **Nothing to open**: the integration only connects out to the camera; it
-  opens no ports, webhooks or listeners and has no dependencies beyond
+  opens no ports, webhooks or listeners (discovery is done by Home Assistant
+  itself, which listens for the camera's Bonjour announcement on the local
+  network) and has no dependencies beyond
   Home Assistant itself.
 
 ### Local only
@@ -254,7 +275,7 @@ manager. Recommended:
 | Where | Setting |
 | --- | --- |
 | Camera | Web media manager **Enabled with security only**, a strong password. Turn off **FTP** (unencrypted) and **SMB** if you do not use them, and Bluetooth if you do not use the Blackmagic Camera Control app. |
-| Network | Camera in an AV/IoT VLAN with a fixed address (DHCP reservation). No port forwarding. |
+| Network | Camera in an AV/IoT VLAN with a fixed address (DHCP reservation). No port forwarding. For automatic discovery across VLANs, an mDNS reflector (UDP 5353) is needed; without it, add the camera by hand. |
 | Firewall: allow | Home Assistant → camera TCP 443 (or 80 without security). Your own workstation → camera 443 (and 21/445 only if used). |
 | Firewall: block | Camera → Home Assistant and the rest of the LAN (the camera never needs to start a connection). Camera → internet, except DNS/NTP and Blackmagic Cloud or streaming if you use them. |
 

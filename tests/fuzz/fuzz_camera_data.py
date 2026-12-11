@@ -109,6 +109,21 @@ def fuzz_one(data: bytes) -> None:
     count = parsing.bounded_count(int.from_bytes(data[:8], "big", signed=True))
     assert 0 <= count <= limits.MAX_SUB_DEVICES
 
+    # A Bonjour TXT record from the network ("key=value" pairs).
+    properties: dict[str, Any] = {}
+    for pair in text.split("\n"):
+        key, separator, value = pair.partition("=")
+        properties[key] = value if separator else None
+    if data[:1] == b"c":
+        properties["capabilities"] = "cameraControl"
+    camera = parsing.parse_camera_txt(properties)
+    if camera is not None:
+        assert len(camera["unique_id"]) <= 64
+        assert camera["unique_id"].isalnum()
+        assert camera["unique_id"].isascii()
+        for value in camera.values():
+            assert len(value) <= limits.MAX_TEXT_LENGTH
+
 
 def main() -> None:
     """Run the target under Atheris (coverage guided)."""

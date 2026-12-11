@@ -20,6 +20,7 @@ from homeassistant.helpers.selector import (
     TextSelectorConfig,
     TextSelectorType,
 )
+from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .api import ApiError, CannotConnect, HttpsRequired, InvalidAuth
 from .const import (
@@ -34,7 +35,7 @@ from .const import (
     MIN_SCAN_INTERVAL,
 )
 from .helpers import async_create_api, async_get_fingerprint, pins_certificate
-from .parsing import normalize_host
+from .parsing import normalize_host, parse_camera_txt, split_host_port
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -78,6 +79,18 @@ def _clean_input(user_input: Mapping[str, Any]) -> dict[str, Any] | None:
     return data
 
 
+def _credentials_schema() -> vol.Schema:
+    """Return the login form for a discovered camera that needs HTTPS."""
+    return vol.Schema(
+        {
+            vol.Required(CONF_USERNAME): TextSelector(TextSelectorConfig(autocomplete="username")),
+            vol.Required(CONF_PASSWORD): TextSelector(
+                TextSelectorConfig(type=TextSelectorType.PASSWORD, autocomplete="current-password")
+            ),
+        }
+    )
+
+
 async def _async_validate(hass: HomeAssistant, data: Mapping[str, Any]) -> dict[str, Any]:
     """Connect to the camera and return its product information."""
     api, cleanup = async_create_api(hass, data)
@@ -93,6 +106,10 @@ class BlackmagicCameraConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
     # 2: "Capture still" switched off once for entries made before 1.0.6.
     MINOR_VERSION = 2
+
+    def __init__(self) -> None:
+        """Initialize the flow."""
+        self._discovered: dict[str, str] = {}
 
     async def _async_try_connect(
         self, data: dict[str, Any], errors: dict[str, str]
@@ -144,6 +161,97 @@ class BlackmagicCameraConfigFlow(ConfigFlow, domain=DOMAIN):
             data_schema=_connection_schema(user_input or {}),
             errors=errors,
         )
+
+    async def async_step_zeroconf(self, discovery_info: ZeroconfServiceInfo) -> ConfigFlowResult:
+        """Handle a camera found on the network.
+
+        Home Assistant itself listens for Bonjour announcements; nothing is
+        sent to the camera until the user confirms.
+        """
+        camera = parse_camera_txt(discovery_info.properties)
+        address = discovery_info.ip_address
+        host = normalize_host(str(address))
+        if camera is None or host is None or address.is_link_local or address.is_unspecified:
+            return self.async_abort(reason="not_blackmagic_camera")
+
+        await self.async_set_unique_id(camera["unique_id"])
+        # A known camera that got a new address (DHCP) is followed.
+        self._abort_if_unique_id_configured(updates={CONF_HOST: host})
+
+        # Cameras added by hand before discovery existed have no unique ID
+        # yet: recognise them by address or host name and give them one.
+        hostname = discovery_info.hostname.rstrip(".").lower()
+        for entry in self._async_current_entries(include_ignore=False):
+            if entry.unique_id is not None:
+                continue
+            name, _port = split_host_port(str(entry.data.get(CONF_HOST, "")), 0)
+            if name.strip("[]").lower() in {host.strip("[]").lower(), hostname}:
+                self.hass.config_entries.async_update_entry(entry, unique_id=camera["unique_id"])
+                return self.async_abort(reason="already_configured")
+
+        self._discovered = {
+            CONF_HOST: host,
+            "name": camera["name"],
+            "product": camera["product"],
+            "firmware": camera["firmware"] or "-",
+        }
+        self.context["title_placeholders"] = {"name": camera["name"]}
+        return await self.async_step_discovery_confirm()
+
+    async def async_step_discovery_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask before adding a discovered camera, then connect."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            data = {
+                CONF_HOST: self._discovered[CONF_HOST],
+                CONF_USE_HTTPS: False,
+                CONF_VERIFY_SSL: False,
+            }
+            product = await self._async_try_connect(data, errors)
+            if product is not None:
+                return self._async_create_discovered(data, product)
+            if errors.get("base") in {"https_required", "invalid_auth"}:
+                # Web media manager is "Enabled with security only".
+                return await self.async_step_discovery_auth()
+
+        return self.async_show_form(
+            step_id="discovery_confirm",
+            description_placeholders=self._discovered,
+            errors=errors,
+        )
+
+    async def async_step_discovery_auth(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Log in to a discovered camera that only accepts HTTPS."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            data = {
+                CONF_HOST: self._discovered[CONF_HOST],
+                CONF_USE_HTTPS: True,
+                CONF_VERIFY_SSL: False,
+                CONF_USERNAME: str(user_input[CONF_USERNAME]).strip(),
+                CONF_PASSWORD: str(user_input[CONF_PASSWORD]),
+            }
+            product = await self._async_try_connect(data, errors)
+            if product is not None:
+                return self._async_create_discovered(data, product)
+
+        return self.async_show_form(
+            step_id="discovery_auth",
+            data_schema=_credentials_schema(),
+            description_placeholders=self._discovered,
+            errors=errors,
+        )
+
+    def _async_create_discovered(
+        self, data: dict[str, Any], product: Mapping[str, Any]
+    ) -> ConfigFlowResult:
+        """Create the entry for a discovered camera."""
+        title = product.get("deviceName") or self._discovered["name"]
+        return self.async_create_entry(title=str(title), data=data)
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
