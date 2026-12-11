@@ -40,14 +40,18 @@
       },
       "discovery_confirm": {
         "title": "Blackmagic camera found",
-        "description": "Add **{name}** ({product}, firmware {firmware}) at {host}?\n\nNothing is sent to the camera until you select **Submit**."
-      },
-      "discovery_auth": {
-        "title": "Log in to {name}",
-        "description": "This camera only accepts HTTPS with a login (web media manager **Enabled with security only**). Enter the username and password set under Secure login in Blackmagic Camera Setup. The camera's certificate is remembered at first contact.",
+        "description": "Found **{name}** ({product}, firmware {firmware}) at {host}.\n\nChoose how to connect, just like when adding a camera by hand. With web media manager **Enabled with security only** (recommended), keep **Use HTTPS** on and enter the username and password from Secure login. With **Enabled**, turn **Use HTTPS** off and leave the login empty.\n\nNothing is sent to the camera until you select **Submit**.",
         "data": {
+          "use_https": "Use HTTPS",
+          "verify_ssl": "Verify SSL certificate",
           "username": "Username",
           "password": "Password"
+        },
+        "data_description": {
+          "use_https": "Turn on when web media manager is set to 'Enabled with security only'.",
+          "verify_ssl": "Only for a certificate signed by a trusted authority. Leave off for the camera's own certificate: Home Assistant then remembers it at first contact and only accepts that certificate from then on.",
+          "username": "Only needed when secure login is set in Blackmagic Camera Setup.",
+          "password": "Only needed when secure login is set in Blackmagic Camera Setup."
         }
       }
     },
@@ -56,7 +60,7 @@
       "invalid_auth": "Invalid username or password.",
       "unknown": "The camera gave an unexpected answer. The details are in the Home Assistant log (Settings → System → Logs).",
       "invalid_host": "Enter an IP address or host name, optionally with a port (e.g. 192.168.1.50 or pyxis.local:443).",
-      "api_unavailable": "The camera answers, but its REST API is off. In Blackmagic Camera Setup → Network Access set 'Web media manager' to 'Enabled'.",
+      "api_unavailable": "The camera answers, but its REST API cannot be reached this way. In Blackmagic Camera Setup → Network Access, check that 'Web media manager' is enabled.",
       "https_required": "The camera only accepts HTTPS (web media manager 'Enabled with security only'). Turn on 'Use HTTPS' and enter the camera's username and password."
     },
     "abort": {

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from ipaddress import ip_address
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import ANY, AsyncMock, patch
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -80,10 +80,19 @@ def test_parse_camera_txt() -> None:
     assert parse_camera_txt({}) is None
 
 
+HTTP_INPUT = {CONF_USE_HTTPS: False, CONF_VERIFY_SSL: False}
+HTTPS_INPUT = {
+    CONF_USE_HTTPS: True,
+    CONF_VERIFY_SSL: False,
+    CONF_USERNAME: " admin ",
+    CONF_PASSWORD: "secret",
+}
+
+
 async def test_discovered_camera_is_added(
     hass: HomeAssistant, mock_camera: Callable[..., None], aioclient_mock: AiohttpClientMocker
 ) -> None:
-    """A camera on plain HTTP is added after one confirmation."""
+    """The connection form appears with the address filled in; HTTPS is on by default."""
     mock_camera()
     result = await _discover(hass, _info())
     assert result["type"] is FlowResultType.FORM
@@ -94,47 +103,41 @@ async def test_discovered_camera_is_added(
         "product": "PYXIS 6K",
         "firmware": "10.2",
     }
+    fields = {str(key): key for key in result["data_schema"].schema}
+    assert set(fields) == {CONF_USE_HTTPS, CONF_VERIFY_SSL, CONF_USERNAME, CONF_PASSWORD}
+    assert fields[CONF_USE_HTTPS].default() is True
     # Nothing was sent to the camera before the user confirmed.
     assert aioclient_mock.call_count == 0
     flows = hass.config_entries.flow.async_progress()
     assert flows[0]["context"]["title_placeholders"] == {"name": "Studio Camera 1"}
 
     with patch("custom_components.blackmagic_camera.async_setup_entry", return_value=True):
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], HTTP_INPUT)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "PYXIS 6K"
     assert result["data"] == {CONF_HOST: HOST, CONF_USE_HTTPS: False, CONF_VERIFY_SSL: False}
     assert result["result"].unique_id == UNIQUE_ID
 
 
-async def test_discovered_camera_needs_login(
-    hass: HomeAssistant, mock_camera: Callable[..., None], aioclient_mock: AiohttpClientMocker
+async def test_discovered_camera_with_https_login(
+    hass: HomeAssistant, mock_camera: Callable[..., None]
 ) -> None:
-    """A camera set to 'Enabled with security only' asks for its login, over HTTPS."""
-    aioclient_mock.get(
-        f"{BASE}/system/product",
-        status=307,
-        headers={"Location": f"https://{HOST}/control/api/v1/system/product"},
-    )
+    """A camera set to 'Enabled with security only' is added with HTTPS and its login."""
     mock_camera(scheme="https")
     result = await _discover(hass, _info())
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
-    assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "discovery_auth"
 
     with patch(
         "custom_components.blackmagic_camera.config_flow._async_validate",
         side_effect=InvalidAuth("wrong"),
     ):
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_USERNAME: "admin", CONF_PASSWORD: "wrong"}
+            result["flow_id"], {**HTTPS_INPUT, CONF_PASSWORD: "wrong"}
         )
+    assert result["step_id"] == "discovery_confirm"
     assert result["errors"] == {"base": "invalid_auth"}
 
     with patch("custom_components.blackmagic_camera.async_setup_entry", return_value=True):
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_USERNAME: " admin ", CONF_PASSWORD: "secret"}
-        )
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], HTTPS_INPUT)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {
         CONF_HOST: HOST,
@@ -145,6 +148,31 @@ async def test_discovered_camera_needs_login(
         CONF_CERT_FINGERPRINT: FINGERPRINT,
     }
     assert result["result"].unique_id == UNIQUE_ID
+
+
+async def test_https_only_camera_tried_over_http(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, mock_fingerprint: AsyncMock
+) -> None:
+    """HTTPS turned off for a 'security only' camera explains what to change.
+
+    Newer firmware answers plain HTTP with 404 (after a trailing-slash
+    redirect) instead of redirecting to HTTPS; HTTPS answering tells them apart.
+    """
+    aioclient_mock.get(
+        f"{BASE}/system/product",
+        status=307,
+        headers={"Location": "/control/api/v1/system/product/"},
+    )
+    aioclient_mock.get(f"{BASE}/system/product/", status=404)
+    result = await _discover(hass, _info())
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], HTTP_INPUT)
+    assert result["errors"] == {"base": "https_required"}
+    mock_fingerprint.assert_awaited_with(f"{HOST}:443", ANY)
+
+    # No HTTPS either: the REST API is really off.
+    mock_fingerprint.side_effect = CannotConnect("no https")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], HTTP_INPUT)
+    assert result["errors"] == {"base": "api_unavailable"}
 
 
 async def test_discovery_prefers_ipv4(hass: HomeAssistant) -> None:
@@ -168,7 +196,7 @@ async def test_unexpected_answer_is_logged(
         "custom_components.blackmagic_camera.config_flow._async_validate",
         side_effect=ApiError(400, "GET", "/system/product", "bad request"),
     ):
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], HTTP_INPUT)
     assert result["errors"] == {"base": "unknown"}
     assert any(
         record.levelname == "WARNING"
@@ -178,18 +206,6 @@ async def test_unexpected_answer_is_logged(
     )
 
 
-async def test_discovered_camera_behind_https_only_firewall(hass: HomeAssistant) -> None:
-    """When plain HTTP is closed, HTTPS is tried and the login is asked for."""
-    result = await _discover(hass, _info())
-    with patch(
-        "custom_components.blackmagic_camera.config_flow._async_validate",
-        side_effect=[CannotConnect("port 80 closed"), InvalidAuth("login needed")],
-    ) as validate:
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
-    assert result["step_id"] == "discovery_auth"
-    assert [call.args[1][CONF_USE_HTTPS] for call in validate.call_args_list] == [False, True]
-
-
 async def test_discovered_camera_unreachable(hass: HomeAssistant) -> None:
     """A camera that cannot be reached when confirming shows an error."""
     result = await _discover(hass, _info())
@@ -197,7 +213,7 @@ async def test_discovered_camera_unreachable(hass: HomeAssistant) -> None:
         "custom_components.blackmagic_camera.config_flow._async_validate",
         side_effect=CannotConnect("off"),
     ):
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], HTTPS_INPUT)
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "discovery_confirm"
     assert result["errors"] == {"base": "cannot_connect"}

@@ -23,7 +23,7 @@ from homeassistant.helpers.selector import (
 )
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
-from .api import ApiError, CannotConnect, HttpsRequired, InvalidAuth
+from .api import ApiError, BlackmagicCameraError, CannotConnect, HttpsRequired, InvalidAuth
 from .const import (
     CONF_CERT_FINGERPRINT,
     CONF_SCAN_INTERVAL,
@@ -97,16 +97,14 @@ def _pick_address(info: ZeroconfServiceInfo) -> IPv4Address | IPv6Address | None
     return usable[0] if usable else None
 
 
-def _credentials_schema() -> vol.Schema:
-    """Return the login form for a discovered camera that needs HTTPS."""
-    return vol.Schema(
-        {
-            vol.Required(CONF_USERNAME): TextSelector(TextSelectorConfig(autocomplete="username")),
-            vol.Required(CONF_PASSWORD): TextSelector(
-                TextSelectorConfig(type=TextSelectorType.PASSWORD, autocomplete="current-password")
-            ),
-        }
-    )
+def _discovery_schema(defaults: Mapping[str, Any]) -> vol.Schema:
+    """Return the connection form for a discovered camera (address known).
+
+    HTTPS is on by default: "Enabled with security only" is the recommended
+    camera setting.
+    """
+    schema = _connection_schema({CONF_USE_HTTPS: True, **defaults}).schema
+    return vol.Schema({key: value for key, value in schema.items() if key != CONF_HOST})
 
 
 async def _async_validate(hass: HomeAssistant, data: Mapping[str, Any]) -> dict[str, Any]:
@@ -151,9 +149,15 @@ class BlackmagicCameraConfigFlow(ConfigFlow, domain=DOMAIN):
             errors["base"] = "https_required"
         except ApiError as err:
             if err.status == 404:
-                # The camera answers but the REST API (web media manager) is off.
+                # The REST API is not there over this protocol. Newer firmware
+                # set to "Enabled with security only" answers plain HTTP with
+                # 404 instead of a redirect to HTTPS: check whether HTTPS answers.
                 _LOGGER.debug("Camera %s answered: %s", data.get(CONF_HOST), err)
                 errors["base"] = "api_unavailable"
+                if not data.get(CONF_USE_HTTPS) and await self._async_https_answers(
+                    data[CONF_HOST]
+                ):
+                    errors["base"] = "https_required"
             else:
                 # The form says "see the log", so say here what the camera did.
                 _LOGGER.warning(
@@ -164,6 +168,16 @@ class BlackmagicCameraConfigFlow(ConfigFlow, domain=DOMAIN):
             _LOGGER.exception("Unexpected error connecting to %s", data.get(CONF_HOST))
             errors["base"] = "unknown"
         return None
+
+    async def _async_https_answers(self, host: str) -> bool:
+        """Return True if the camera answers HTTPS (port 443)."""
+        name, _port = split_host_port(host, 443)
+        https_host = f"[{name}]:443" if ":" in name else f"{name}:443"
+        try:
+            await async_get_fingerprint(self.hass, https_host)
+        except BlackmagicCameraError:
+            return False
+        return True
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Handle the initial step."""
@@ -226,53 +240,23 @@ class BlackmagicCameraConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_discovery_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Ask before adding a discovered camera, then connect."""
+        """Ask how to connect to a discovered camera, then connect.
+
+        The same choices as adding by hand, with the address filled in: the
+        camera's announcement does not tell whether it is set to "Enabled"
+        or "Enabled with security only".
+        """
         errors: dict[str, str] = {}
         if user_input is not None:
-            data = {
-                CONF_HOST: self._discovered[CONF_HOST],
-                CONF_USE_HTTPS: False,
-                CONF_VERIFY_SSL: False,
-            }
-            product = await self._async_try_connect(data, errors)
-            if product is None and errors.get("base") == "cannot_connect":
-                # Plain HTTP may be closed (camera on "security only", or a
-                # firewall that only lets HTTPS through): try HTTPS instead.
-                data = {**data, CONF_USE_HTTPS: True}
-                errors = {}
+            data = _clean_input({**user_input, CONF_HOST: self._discovered[CONF_HOST]})
+            if data is not None:
                 product = await self._async_try_connect(data, errors)
-            if product is not None:
-                return self._async_create_discovered(data, product)
-            if errors.get("base") in {"https_required", "invalid_auth"}:
-                # Web media manager is "Enabled with security only".
-                return await self.async_step_discovery_auth()
+                if product is not None:
+                    return self._async_create_discovered(data, product)
 
         return self.async_show_form(
             step_id="discovery_confirm",
-            description_placeholders=self._discovered,
-            errors=errors,
-        )
-
-    async def async_step_discovery_auth(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Log in to a discovered camera that only accepts HTTPS."""
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            data = {
-                CONF_HOST: self._discovered[CONF_HOST],
-                CONF_USE_HTTPS: True,
-                CONF_VERIFY_SSL: False,
-                CONF_USERNAME: str(user_input[CONF_USERNAME]).strip(),
-                CONF_PASSWORD: str(user_input[CONF_PASSWORD]),
-            }
-            product = await self._async_try_connect(data, errors)
-            if product is not None:
-                return self._async_create_discovered(data, product)
-
-        return self.async_show_form(
-            step_id="discovery_auth",
-            data_schema=_credentials_schema(),
+            data_schema=_discovery_schema(user_input or {}),
             description_placeholders=self._discovered,
             errors=errors,
         )

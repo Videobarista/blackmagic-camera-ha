@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import aiohttp
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
+from custom_components.blackmagic_camera.api import CannotConnect
 from custom_components.blackmagic_camera.const import (
     CONF_CERT_FINGERPRINT,
     CONF_SCAN_INTERVAL,
@@ -96,7 +97,7 @@ async def test_title_falls_back_to_host(
         ({"exc": aiohttp.ClientConnectionError()}, "cannot_connect"),
         ({"exc": TimeoutError()}, "cannot_connect"),
         ({"status": 401}, "invalid_auth"),
-        ({"status": 404, "text": "<h1>Not Found</h1>"}, "api_unavailable"),
+        ({"status": 404, "text": "<h1>Not Found</h1>"}, "https_required"),
         ({"status": 500}, "unknown"),
         (
             {
@@ -126,6 +127,17 @@ async def test_user_flow_errors(
     aioclient_mock.get(f"{BASE}/system/product", json=PRODUCT)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
     assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_user_flow_api_off(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, mock_fingerprint: AsyncMock
+) -> None:
+    """A 404 over HTTP without HTTPS on the camera means the REST API is off."""
+    mock_fingerprint.side_effect = CannotConnect("no https")
+    aioclient_mock.get(f"{BASE}/system/product", status=404)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
+    assert result["errors"] == {"base": "api_unavailable"}
 
 
 async def test_user_flow_unexpected_exception(hass: HomeAssistant) -> None:

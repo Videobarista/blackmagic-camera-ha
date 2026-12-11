@@ -40,14 +40,18 @@
       },
       "discovery_confirm": {
         "title": "Blackmagic-camera gevonden",
-        "description": "**{name}** ({product}, firmware {firmware}) op {host} toevoegen?\n\nEr gaat niets naar de camera totdat je op **Verzenden** klikt."
-      },
-      "discovery_auth": {
-        "title": "Inloggen op {name}",
-        "description": "Deze camera accepteert alleen HTTPS met een login (web media manager **Enabled with security only**). Vul de gebruikersnaam en het wachtwoord in van Secure login in Blackmagic Camera Setup. Het certificaat van de camera wordt bij de eerste verbinding onthouden.",
+        "description": "**{name}** ({product}, firmware {firmware}) gevonden op {host}.\n\nKies hoe je verbinding maakt, net als bij handmatig toevoegen. Staat web media manager op **Enabled with security only** (aanbevolen), laat dan **HTTPS gebruiken** aan en vul de gebruikersnaam en het wachtwoord van Secure login in. Staat hij op **Enabled**, zet **HTTPS gebruiken** dan uit en laat de login leeg.\n\nEr gaat niets naar de camera totdat je op **Verzenden** klikt.",
         "data": {
+          "use_https": "HTTPS gebruiken",
+          "verify_ssl": "SSL-certificaat controleren",
           "username": "Gebruikersnaam",
           "password": "Wachtwoord"
+        },
+        "data_description": {
+          "use_https": "Aanzetten als web media manager op 'Enabled with security only' staat.",
+          "verify_ssl": "Alleen voor een certificaat van een vertrouwde uitgever. Uit laten voor het eigen certificaat van de camera: Home Assistant onthoudt dat bij de eerste verbinding en accepteert daarna alleen dat certificaat.",
+          "username": "Alleen nodig als secure login is ingesteld in Blackmagic Camera Setup.",
+          "password": "Alleen nodig als secure login is ingesteld in Blackmagic Camera Setup."
         }
       }
     },
@@ -56,7 +60,7 @@
       "invalid_auth": "Ongeldige gebruikersnaam of wachtwoord.",
       "unknown": "De camera gaf een onverwacht antwoord. De details staan in het Home Assistant-logboek (Instellingen → Systeem → Logboeken).",
       "invalid_host": "Vul een IP-adres of hostnaam in, eventueel met poort (bijv. 192.168.1.50 of pyxis.local:443).",
-      "api_unavailable": "De camera antwoordt, maar de REST API staat uit. Zet in Blackmagic Camera Setup → Network Access 'Web media manager' op 'Enabled'.",
+      "api_unavailable": "De camera antwoordt, maar de REST API is zo niet bereikbaar. Controleer in Blackmagic Camera Setup → Network Access of 'Web media manager' aan staat.",
       "https_required": "De camera accepteert alleen HTTPS (web media manager 'Enabled with security only'). Zet 'HTTPS gebruiken' aan en vul de gebruikersnaam en het wachtwoord van de camera in."
     },
     "abort": {

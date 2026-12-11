@@ -54,8 +54,9 @@ nothing.
 2. **Install the integration.** Click the **Open in HACS** badge above,
    download **Blackmagic Camera** and restart Home Assistant.
 3. **Add the camera.** Go to **Settings → Devices & services**. Your camera
-   shows up as **Discovered**: select **Add** and confirm. If it uses
-   *security only*, enter the username and password from Secure login.
+   shows up as **Discovered**: select **Add**. The address is already filled
+   in; with *security only* keep **Use HTTPS** on and enter the username and
+   password from Secure login, with *Enabled* turn **Use HTTPS** off.
 
 That's it! Your camera now appears as a device with its controls and sensors.
 No discovery card? See [Adding by hand](#adding-by-hand).
@@ -138,16 +139,15 @@ The camera can be connected by Ethernet or a USB-C Ethernet adapter.
 
 Cameras announce themselves on the network (Bonjour), so Home Assistant finds
 them by itself: under **Settings → Devices & services** a discovered
-**Blackmagic Camera** appears with the camera's name. Select **Add** and
-confirm. A camera set to *Enabled with security only* then asks for the
-username and password from Secure login; HTTPS and certificate pinning are
-set up for you.
+**Blackmagic Camera** appears with the camera's name. Select **Add**: the
+same connection form as [adding by hand](#adding-by-hand) appears, with the
+address already filled in. **Use HTTPS** is on by default (for *Enabled with
+security only*, the recommended setting): enter the username and password
+from Secure login and the camera's certificate is pinned for you. For a
+camera set to *Enabled*, turn **Use HTTPS** off and leave the login empty.
 
 - Nothing is sent to the camera until you confirm.
 - When the camera announces both IPv4 and IPv6 addresses, IPv4 is used.
-- Only HTTPS allowed between Home Assistant and the camera (see
-  [Network advice](#network-advice))? When plain HTTP does not answer,
-  HTTPS is tried automatically.
 - When the camera gets a new IP address, Home Assistant follows it.
 - Cameras added by hand are recognised and not offered again.
 - Chose **Ignore** by accident? Show ignored integrations with the filter
@@ -301,6 +301,10 @@ and that the camera and Home Assistant are on the same network segment (or
 that an mDNS reflector runs between your VLANs). You can always
 [add the camera by hand](#adding-by-hand).
 
+**"The camera only accepts HTTPS" when adding.** The camera is set to
+*Enabled with security only*: turn on **Use HTTPS** and enter the username
+and password from Secure login.
+
 **"The camera gave an unexpected answer" when adding.** The exact answer is
 in **Settings → System → Logs** (search for *blackmagic_camera*). Please
 include that line when you open an issue.
@@ -311,7 +315,7 @@ the camera answers; its `offline_reason` attribute tells why it does not:
 | `offline_reason` | Meaning | What to do |
 | --- | --- | --- |
 | `unreachable` | No answer at all | Camera off, asleep or not on the network. Nothing to do: it is picked up automatically. |
-| `api_unavailable` | The camera answers, but the REST API returns 404 | In Blackmagic Camera Setup → Network Access set **Web media manager** to **Enabled**. A repair notice is shown in Home Assistant while this lasts. |
+| `api_unavailable` | The camera answers, but the REST API returns 404 | In Blackmagic Camera Setup → Network Access check that **Web media manager** is enabled. Set to **Enabled with security only**? Then reconfigure with **Use HTTPS** and the login: newer firmware answers plain HTTP with 404 instead of redirecting to HTTPS. A repair notice is shown in Home Assistant while this lasts. |
 | `https_required` | The camera redirects to HTTPS (web media manager **Enabled with security only**) | Reconfigure the integration with **Use HTTPS** and the username and password from Secure login, or set **Web media manager** back to **Enabled**. A repair notice is shown while this lasts. |
 | `certificate_changed` | The camera presents a different TLS certificate than the pinned one | Expected after a firmware update, reset or new certificate. Open **Settings → Repairs**, compare the fingerprints and select **Submit** to trust the new certificate. Entities and history stay as they are. |
 
