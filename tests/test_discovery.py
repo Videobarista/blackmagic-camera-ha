@@ -178,6 +178,18 @@ async def test_unexpected_answer_is_logged(
     )
 
 
+async def test_discovered_camera_behind_https_only_firewall(hass: HomeAssistant) -> None:
+    """When plain HTTP is closed, HTTPS is tried and the login is asked for."""
+    result = await _discover(hass, _info())
+    with patch(
+        "custom_components.blackmagic_camera.config_flow._async_validate",
+        side_effect=[CannotConnect("port 80 closed"), InvalidAuth("login needed")],
+    ) as validate:
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "discovery_auth"
+    assert [call.args[1][CONF_USE_HTTPS] for call in validate.call_args_list] == [False, True]
+
+
 async def test_discovered_camera_unreachable(hass: HomeAssistant) -> None:
     """A camera that cannot be reached when confirming shows an error."""
     result = await _discover(hass, _info())

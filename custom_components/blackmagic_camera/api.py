@@ -22,6 +22,7 @@ from typing import Any
 from urllib.parse import quote
 
 import aiohttp
+from yarl import URL
 
 from .const import (
     API_BASE_PATH,
@@ -37,6 +38,9 @@ _LOGGER = logging.getLogger(__name__)
 # Status codes that mean "this property exists on this camera".
 _SUPPORTED_STATUS = frozenset({HTTPStatus.OK, HTTPStatus.NO_CONTENT, HTTPStatus.FORBIDDEN})
 _CHUNK_SIZE = 64 * 1024
+# Redirects within the camera's own API are followed this many times.
+_MAX_REDIRECTS = 2
+_KEEP_METHOD_REDIRECTS = frozenset({HTTPStatus.TEMPORARY_REDIRECT, HTTPStatus.PERMANENT_REDIRECT})
 
 
 class BlackmagicCameraError(Exception):
@@ -130,6 +134,9 @@ class BlackmagicCameraApi:
         # digest challenge is answered by the session middleware instead.
         self._send_basic = False
         self._ws_path: str | None = None
+        # Some firmware redirects every property to the same path with a
+        # trailing slash; once seen, requests go there directly.
+        self._trailing_slash = False
         self._ssl: aiohttp.Fingerprint | None = None
         self.set_fingerprint(fingerprint)
 
@@ -166,8 +173,39 @@ class BlackmagicCameraApi:
         scheme = "wss" if self._use_https else "ws"
         return f"{scheme}://{self._host}{path}"
 
+    def _request_path(self, path: str) -> str:
+        if self._trailing_slash and not path.endswith("/"):
+            return f"{path}/"
+        return path
+
     def _url(self, path: str) -> str:
-        return f"{self.base_url}{quote(path, safe='/')}"
+        return f"{self.base_url}{quote(self._request_path(path), safe='/')}"
+
+    def _redirect_target(self, location: str) -> str | None:
+        """Return the API path a redirect points to, if it stays on this camera.
+
+        Only redirects within the camera's own REST API are followed: never to
+        another host, port or scheme.
+        """
+        base = URL(self.base_url)
+        try:
+            target = base.join(URL(location))
+        except ValueError:
+            return None
+        if (target.scheme, target.host, target.port) != (base.scheme, base.host, base.port):
+            return None
+        if not target.path.startswith(f"{API_BASE_PATH}/"):
+            return None
+        return target.path[len(API_BASE_PATH) :]
+
+    def _learn_trailing_slash(self, requested: str, target: str) -> None:
+        """Remember whether the camera wants paths with a trailing slash."""
+        if target == f"{requested}/":
+            if not self._trailing_slash:
+                _LOGGER.debug("Camera %s uses paths with a trailing slash", self._host)
+            self._trailing_slash = True
+        elif requested == f"{target}/":
+            self._trailing_slash = False
 
     async def _read_body(self, resp: aiohttp.ClientResponse, method: str, path: str) -> bytes:
         """Read a response, refusing anything larger than MAX_RESPONSE_BYTES."""
@@ -191,11 +229,12 @@ class BlackmagicCameraApi:
         payload: Any = None,
         *,
         allow_basic_retry: bool = True,
+        redirects: int = _MAX_REDIRECTS,
     ) -> tuple[int, Any]:
         """Perform a request and return (status, decoded body)."""
         kwargs: dict[str, Any] = {
             "timeout": aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),
-            # A redirect means HTTPS only or a login page, never the API.
+            # Redirects are checked here: only within the camera's own API.
             "allow_redirects": False,
         }
         if payload is not None:
@@ -212,7 +251,21 @@ class BlackmagicCameraApi:
                     location = resp.headers.get("Location", "")[:MAX_TEXT_LENGTH]
                     if location.lower().startswith("https:") and not self._use_https:
                         raise HttpsRequired(f"{self._host} only accepts HTTPS ({location})")
-                    raise ApiError(status, method, path, f"redirected to {location}")
+                    target = self._redirect_target(location)
+                    if (
+                        target is None
+                        or redirects <= 0
+                        or (method != "GET" and status not in _KEEP_METHOD_REDIRECTS)
+                    ):
+                        raise ApiError(status, method, path, f"redirected to {location}")
+                    self._learn_trailing_slash(self._request_path(path), target)
+                    return await self._request(
+                        method,
+                        target,
+                        payload,
+                        allow_basic_retry=allow_basic_retry,
+                        redirects=redirects - 1,
+                    )
                 if status == HTTPStatus.UNAUTHORIZED:
                     challenge = resp.headers.get("WWW-Authenticate", "")
                     if (
@@ -228,7 +281,9 @@ class BlackmagicCameraApi:
                                 "HTTP; enable HTTPS to send credentials"
                             )
                         self._send_basic = True
-                        return await self._request(method, path, payload, allow_basic_retry=False)
+                        return await self._request(
+                            method, path, payload, allow_basic_retry=False, redirects=redirects
+                        )
                     raise InvalidAuth(f"{method} {path} requires valid credentials")
                 body: Any = None
                 if status != HTTPStatus.NO_CONTENT:
@@ -285,7 +340,12 @@ class BlackmagicCameraApi:
         The first path that answers is remembered; when no path offers a
         websocket, WebsocketUnsupported is raised.
         """
-        paths = (self._ws_path,) if self._ws_path else WEBSOCKET_PATHS
+        if self._ws_path:
+            paths: tuple[str, ...] = (self._ws_path,)
+        else:
+            # Each known path, also with a trailing slash for firmware that
+            # redirects to one.
+            paths = tuple(p for base in WEBSOCKET_PATHS for p in (base, f"{base}/"))
         for path in paths:
             try:
                 ws = await self._ws_connect_path(path)
@@ -318,9 +378,16 @@ class BlackmagicCameraApi:
                 HTTPStatus.NOT_FOUND,
                 HTTPStatus.METHOD_NOT_ALLOWED,
                 HTTPStatus.NOT_IMPLEMENTED,
-            ):
+            ) or (HTTPStatus.MULTIPLE_CHOICES <= err.status < HTTPStatus.BAD_REQUEST):
                 raise WebsocketUnsupported(f"Websocket not offered: HTTP {err.status}") from err
             raise CannotConnect(f"Websocket handshake failed: {err}") from err
+        except (
+            aiohttp.TooManyRedirects,
+            aiohttp.InvalidUrlRedirectClientError,
+            aiohttp.NonHttpUrlRedirectClientError,
+        ) as err:
+            # Redirected elsewhere: not the websocket at this exact path.
+            raise WebsocketUnsupported(f"Websocket redirected: {err}") from err
         except aiohttp.ServerFingerprintMismatch as err:
             raise CertificateMismatch(self._host, err.got.hex()) from err
         except (TimeoutError, aiohttp.ClientError) as err:

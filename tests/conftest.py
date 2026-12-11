@@ -63,34 +63,44 @@ def mock_camera(
         overrides: dict[str, dict[str, Any]] | None = None,
         host: str = HOST,
         scheme: str = "http",
+        trailing_slash: bool = False,
     ) -> None:
+        """Register the answers; with trailing_slash, like firmware that
+        redirects every path to the same path with a "/" at the end."""
         base = f"{scheme}://{host}/control/api/v1"
+
+        def url(path: str) -> str:
+            return f"{base}{path}/" if trailing_slash else f"{base}{path}"
+
         answers = {**camera_data, **(overrides or {})}
-        for path, answer in answers.items():
-            aioclient_mock.get(
-                f"{base}{path}",
-                status=answer["status"],
-                json=answer.get("json"),
-                text=answer.get("text"),
-                exc=answer.get("exc"),
-            )
-        for method in ("put", "post"):
-            aioclient_mock.request(method, f"{base}/panel/devices/f1/state", status=204)
-        # Writes answer 204 by default.
-        for path in answers:
-            aioclient_mock.put(f"{base}{path}", status=204)
-            aioclient_mock.post(f"{base}{path}", status=204)
-        for path in (
+        writes = [
+            *answers,
+            "/panel/devices/f1/state",
             "/transports/0/stop",
             "/transports/0/doStillCapture",
             "/video/whiteBalance/doAuto",
             "/lens/focus/doAutoFocus",
             "/livestreams/0/start",
             "/livestreams/0/stop",
-        ):
-            aioclient_mock.put(f"{base}{path}", status=204)
-            aioclient_mock.post(f"{base}{path}", status=204)
-        aioclient_mock.get(f"{base}/livestreams/0/start", status=200, json=False)
+        ]
+        if trailing_slash:
+            for path in {*answers, *writes}:
+                redirect = {"Location": f"/control/api/v1{path}/"}
+                for method in ("get", "put", "post"):
+                    aioclient_mock.request(method, f"{base}{path}", status=307, headers=redirect)
+        for path, answer in answers.items():
+            aioclient_mock.get(
+                url(path),
+                status=answer["status"],
+                json=answer.get("json"),
+                text=answer.get("text"),
+                exc=answer.get("exc"),
+            )
+        # Writes answer 204 by default.
+        for path in writes:
+            aioclient_mock.put(url(path), status=204)
+            aioclient_mock.post(url(path), status=204)
+        aioclient_mock.get(url("/livestreams/0/start"), status=200, json=False)
 
     return _register
 

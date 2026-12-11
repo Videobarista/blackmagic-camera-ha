@@ -235,6 +235,12 @@ class BlackmagicCameraConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_VERIFY_SSL: False,
             }
             product = await self._async_try_connect(data, errors)
+            if product is None and errors.get("base") == "cannot_connect":
+                # Plain HTTP may be closed (camera on "security only", or a
+                # firewall that only lets HTTPS through): try HTTPS instead.
+                data = {**data, CONF_USE_HTTPS: True}
+                errors = {}
+                product = await self._async_try_connect(data, errors)
             if product is not None:
                 return self._async_create_discovered(data, product)
             if errors.get("base") in {"https_required", "invalid_auth"}:

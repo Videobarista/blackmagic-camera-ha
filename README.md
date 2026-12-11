@@ -145,6 +145,9 @@ set up for you.
 
 - Nothing is sent to the camera until you confirm.
 - When the camera announces both IPv4 and IPv6 addresses, IPv4 is used.
+- Only HTTPS allowed between Home Assistant and the camera (see
+  [Network advice](#network-advice))? When plain HTTP does not answer,
+  HTTPS is tried automatically.
 - When the camera gets a new IP address, Home Assistant follows it.
 - Cameras added by hand are recognised and not offered again.
 - Chose **Ignore** by accident? Show ignored integrations with the filter
@@ -336,8 +339,9 @@ safety seriously. What it does for you:
   with stream keys, the camera name and media volume names.
 - **Untrusted answers**: responses are limited to 1 MiB, text to 255
   characters, and names the camera reports are checked before they are used
-  in a request. A broken or tampered camera cannot crash or flood
-  Home Assistant. The parsers (including the Bonjour announcement) are
+  in a request. Redirects are only followed within the camera's own API,
+  never to another host, port or scheme. A broken or tampered camera cannot
+  crash or flood Home Assistant. The parsers (including the Bonjour announcement) are
   fuzzed: randomly in every test run, and coverage guided with
   [Atheris](https://github.com/google/atheris) (`tests/fuzz/`).
 - **Gentle on the camera**: at most 4 requests at a time, one command at a
