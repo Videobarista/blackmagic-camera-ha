@@ -54,7 +54,7 @@
     "error": {
       "cannot_connect": "Cannot connect. Check the address and that web media manager is enabled.",
       "invalid_auth": "Invalid username or password.",
-      "unknown": "Unexpected error, see the log.",
+      "unknown": "The camera gave an unexpected answer. The details are in the Home Assistant log (Settings → System → Logs).",
       "invalid_host": "Enter an IP address or host name, optionally with a port (e.g. 192.168.1.50 or pyxis.local:443).",
       "api_unavailable": "The camera answers, but its REST API is off. In Blackmagic Camera Setup → Network Access set 'Web media manager' to 'Enabled'.",
       "https_required": "The camera only accepts HTTPS (web media manager 'Enabled with security only'). Turn on 'Use HTTPS' and enter the camera's username and password."

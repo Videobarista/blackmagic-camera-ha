@@ -54,7 +54,7 @@
     "error": {
       "cannot_connect": "Kan geen verbinding maken. Controleer het adres en of web media manager aan staat.",
       "invalid_auth": "Ongeldige gebruikersnaam of wachtwoord.",
-      "unknown": "Onverwachte fout, zie het logboek.",
+      "unknown": "De camera gaf een onverwacht antwoord. De details staan in het Home Assistant-logboek (Instellingen → Systeem → Logboeken).",
       "invalid_host": "Vul een IP-adres of hostnaam in, eventueel met poort (bijv. 192.168.1.50 of pyxis.local:443).",
       "api_unavailable": "De camera antwoordt, maar de REST API staat uit. Zet in Blackmagic Camera Setup → Network Access 'Web media manager' op 'Enabled'.",
       "https_required": "De camera accepteert alleen HTTPS (web media manager 'Enabled with security only'). Zet 'HTTPS gebruiken' aan en vul de gebruikersnaam en het wachtwoord van de camera in."

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from ipaddress import IPv4Address, IPv6Address
 import logging
 from typing import Any
 
@@ -79,6 +80,23 @@ def _clean_input(user_input: Mapping[str, Any]) -> dict[str, Any] | None:
     return data
 
 
+def _pick_address(info: ZeroconfServiceInfo) -> IPv4Address | IPv6Address | None:
+    """Return the address to use for a discovered camera.
+
+    IPv4 is preferred: a camera with an IPv6 address on the network does not
+    necessarily answer its web API there. Link-local addresses are skipped.
+    """
+    usable = [
+        address
+        for address in (info.ip_address, *info.ip_addresses)
+        if not (address.is_link_local or address.is_unspecified or address.is_loopback)
+    ]
+    for address in usable:
+        if address.version == 4:
+            return address
+    return usable[0] if usable else None
+
+
 def _credentials_schema() -> vol.Schema:
     """Return the login form for a discovered camera that needs HTTPS."""
     return vol.Schema(
@@ -132,9 +150,16 @@ class BlackmagicCameraConfigFlow(ConfigFlow, domain=DOMAIN):
         except HttpsRequired:
             errors["base"] = "https_required"
         except ApiError as err:
-            # 404: the camera answers but the REST API (web media manager) is off.
-            _LOGGER.debug("Camera %s answered: %s", data.get(CONF_HOST), err)
-            errors["base"] = "api_unavailable" if err.status == 404 else "unknown"
+            if err.status == 404:
+                # The camera answers but the REST API (web media manager) is off.
+                _LOGGER.debug("Camera %s answered: %s", data.get(CONF_HOST), err)
+                errors["base"] = "api_unavailable"
+            else:
+                # The form says "see the log", so say here what the camera did.
+                _LOGGER.warning(
+                    "Unexpected answer from the camera at %s: %s", data.get(CONF_HOST), err
+                )
+                errors["base"] = "unknown"
         except Exception:
             _LOGGER.exception("Unexpected error connecting to %s", data.get(CONF_HOST))
             errors["base"] = "unknown"
@@ -169,9 +194,9 @@ class BlackmagicCameraConfigFlow(ConfigFlow, domain=DOMAIN):
         sent to the camera until the user confirms.
         """
         camera = parse_camera_txt(discovery_info.properties)
-        address = discovery_info.ip_address
-        host = normalize_host(str(address))
-        if camera is None or host is None or address.is_link_local or address.is_unspecified:
+        address = _pick_address(discovery_info)
+        host = None if address is None else normalize_host(str(address))
+        if camera is None or host is None:
             return self.async_abort(reason="not_blackmagic_camera")
 
         await self.async_set_unique_id(camera["unique_id"])

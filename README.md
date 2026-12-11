@@ -14,38 +14,51 @@
 
 [![Open your Home Assistant instance and open this repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Videobarista&repository=blackmagic-camera-ha&category=integration)
 
-Control Blackmagic Design cinema, broadcast and studio cameras from Home
-Assistant through the camera's built-in **Camera Control REST API**: start and
-stop recording, set ISO, shutter, white balance and iris, follow battery and
-media status, switch monitoring overlays, audio inputs, tally and more.
+**Bring your Blackmagic camera into Home Assistant.** Start and stop
+recording from a dashboard, keep an eye on battery and media, set ISO,
+shutter, white balance and iris, and let your automations drive the tally
+light. Everything runs locally, straight between Home Assistant and the camera
+on your own network.
+
+Home Assistant finds the camera by itself, so in most cases you are up and
+running in a few minutes.
 
 > [!IMPORTANT]
 > This is an unofficial, community made integration. It is **not affiliated
 > with, endorsed by or supported by Blackmagic Design Pty. Ltd.** See the
 > [disclaimer](#disclaimer).
 
-## Features
+## What you can do
 
-- **Local push**: state changes arrive instantly over the camera's
-  notification websocket; polling covers the rest (and everything when the
-  websocket is unavailable).
-- **Auto detection**: every camera model supports a different part of the
-  API. Each property is probed once and only gets an entity when the camera
-  supports it, so a PYXIS gets no ND filter and a URSA Broadcast G2 does.
-- **Works with a camera that is switched off**: offline is treated as a
-  state, not an error. Home Assistant starts normally, the entities are
-  unavailable and the *Connection* sensor shows the camera as disconnected.
-  A camera that is switched off is noticed within about 20 s. A single
-  small request checks for its return every 10 s, backing off to
-  every 30 s; when it answers again everything is refreshed and push updates
-  resume. Going offline and coming back are logged as information only.
-- **Light on Home Assistant**: pushed changes only update the entities that
-  read the changed value, so several cameras can run side by side.
-- **Sorted entities**: main controls, sensors, configuration and diagnostics
-  are separated by entity category, grouped by name prefix (*Lens …*,
-  *Audio 1 …*, *Monitor LCD …*, *Color …*, *Stream …*) and niche entities are
-  disabled by default.
-- English and Dutch translations.
+- 🎬 **Record** from a dashboard, a button or an automation, and see how much
+  record time is left.
+- 🔋 **Watch the camera**: battery, power source, free space per card or drive,
+  codec, frame rate and resolution.
+- 🎛️ **Set the picture**: ISO or gain, shutter, ND filter, white balance and
+  tint, iris, focus, zoom and presets.
+- 🔴 **Drive the tally light** from Home Assistant, for example from your
+  vision mixer or a scene.
+- 🖥️ **Switch monitoring tools** per output: LUT, zebra, focus assist, false
+  color, frame guides.
+- 🎙️ **Control audio**: input, level, phantom power, pad and low cut.
+- 📡 **Livestream** (optional): start and stop, with status and bitrate.
+
+Only what your camera supports shows up, so you never get controls that do
+nothing.
+
+## Get started in three steps
+
+1. **Turn on network control on the camera.** In **Blackmagic Camera Setup →
+   Network Access**, set **Web media manager** to **Enabled**, or to
+   **Enabled with security only** for HTTPS with a login (recommended).
+2. **Install the integration.** Click the **Open in HACS** badge above,
+   download **Blackmagic Camera** and restart Home Assistant.
+3. **Add the camera.** Go to **Settings → Devices & services**. Your camera
+   shows up as **Discovered**: select **Add** and confirm. If it uses
+   *security only*, enter the username and password from Secure login.
+
+That's it! Your camera now appears as a device with its controls and sensors.
+No discovery card? See [Adding by hand](#adding-by-hand).
 
 ## Supported cameras
 
@@ -60,20 +73,34 @@ Any camera with the Blackmagic Camera Control REST API, among others:
 | Blackmagic Studio Camera 4K Plus / Pro (G2), 6K Pro, Micro Studio Camera 4K G2 | Should work (same API) |
 | Blackmagic Pocket Cinema Camera 4K / 6K G2 / 6K Pro | Should work on firmware with the REST API |
 
-Feedback from owners of other models is very welcome; please attach the
-diagnostics file to an issue.
+Got another model? Feedback is very welcome: please open an issue and attach
+the diagnostics file (**Settings → Devices & services → Blackmagic Camera →
+⋮ → Download diagnostics**). Camera names, media names and passwords are
+removed from it automatically.
 
-## Requirements
+## How it works
 
-1. The camera is on your network (Ethernet, or USB-C Ethernet adapter).
-2. In **Blackmagic Camera Setup → Network Access**, set **Web media manager**
-   to **Enabled**. The REST API is served by the web media manager; without it
-   the camera has no network control at all (older Blackmagic cameras without
-   this option can only be controlled over Bluetooth or SDI, which this
-   integration does not use).
-   - With **Enabled with security only** the API runs over HTTPS with a
-     username and password: turn on *Use HTTPS* and fill in the credentials
-     when adding the camera.
+- **Instant updates**: changes on the camera arrive within a fraction of a
+  second over the camera's notification websocket (local push). Polling
+  covers the rest, and everything when the websocket is unavailable.
+- **Made for your camera**: every camera model supports a different part of
+  the API. Each property is probed once and only gets an entity when the
+  camera supports it, so a PYXIS gets no ND filter and a URSA Broadcast G2
+  does.
+- **Relaxed when the camera is off**: offline is a normal state, not an
+  error. Home Assistant starts as usual, the entities show as unavailable and
+  the *Connection* sensor shows the camera as disconnected. A camera that is
+  switched off is noticed within about 20 s. One small request checks for its
+  return every 10 s, backing off to every 30 s; when it answers again,
+  everything is refreshed and push updates resume. Going offline and coming
+  back are logged as information only.
+- **Light on Home Assistant**: pushed changes only update the entities that
+  read the changed value, so several cameras can run side by side.
+- **Tidy device page**: main controls, sensors, configuration and diagnostics
+  are separated by entity category and grouped by name (*Lens …*,
+  *Audio 1 …*, *Monitor LCD …*, *Color …*, *Stream …*). Niche entities are
+  disabled by default; enable the ones you need.
+- English and Dutch translations.
 
 ## Installation
 
@@ -92,6 +119,21 @@ diagnostics file to an issue.
 
 ## Configuration
 
+### Camera settings
+
+The integration talks to the camera's **Camera Control REST API**, which is
+part of **Web media manager** (**Blackmagic Camera Setup → Network Access**).
+Without it the camera has no network control at all; older Blackmagic
+cameras without this option can only be controlled over Bluetooth or SDI,
+which this integration does not use.
+
+| Web media manager | What the integration uses |
+| --- | --- |
+| **Enabled** | HTTP, no login |
+| **Enabled with security only** (recommended) | HTTPS with the username and password from Secure login; the camera's certificate is pinned, see [Security](#security) |
+
+The camera can be connected by Ethernet or a USB-C Ethernet adapter.
+
 ### Automatic discovery
 
 Cameras announce themselves on the network (Bonjour), so Home Assistant finds
@@ -102,8 +144,11 @@ username and password from Secure login; HTTPS and certificate pinning are
 set up for you.
 
 - Nothing is sent to the camera until you confirm.
+- When the camera announces both IPv4 and IPv6 addresses, IPv4 is used.
 - When the camera gets a new IP address, Home Assistant follows it.
 - Cameras added by hand are recognised and not offered again.
+- Chose **Ignore** by accident? Show ignored integrations with the filter
+  on **Settings → Devices & services**, then select **Stop ignoring**.
 
 Discovery needs the camera and Home Assistant on the same network segment
 (mDNS does not cross VLANs without an mDNS reflector). Otherwise add the
@@ -120,9 +165,12 @@ camera by hand.
 | Verify SSL certificate | Only for a certificate signed by a trusted authority. Leave off for the camera's own (self-signed) certificate: it is then pinned, see [Security](#security) |
 | Username / Password | Only when secure login is configured on the camera |
 
-The connection can be changed later with **Reconfigure**. Under
-**Configure** you can set the polling interval (default 10 s) and turn push
-updates (websocket) off.
+### Changing settings later
+
+- **Reconfigure** changes the connection (address, HTTPS, login). The camera
+  keeps its entities and history.
+- **Configure** sets the polling interval (default 10 s) and can turn push
+  updates (websocket) off.
 
 ## Entities
 
@@ -153,7 +201,7 @@ Entities are only created for features your camera reports. Names with
 | --- | --- |
 | Remaining record time | Of the active media |
 | Media slot {n} | Free space in %; volume, clip count and sizes as attributes |
-| Battery, Voltage, Power source | |
+| Battery, Voltage, Power source | Battery in %, with per-battery charge, voltage and status as attributes |
 | Lens aperture, Lens focal length | |
 | Prerecording | binary sensor |
 
@@ -203,10 +251,59 @@ Blackmagic RAW frame on the camera's media; it is not sent to Home Assistant.
 For a picture in Home Assistant, feed the camera's HDMI/SDI output into a
 streaming encoder or capture device that Home Assistant supports.
 
+## Automation ideas
+
+Entity IDs depend on your camera's name; replace `pyxis_6k` with yours.
+
+**Get a message when the battery runs low:**
+
+```yaml
+automation:
+  - alias: "Camera battery low"
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.pyxis_6k_battery
+        below: 20
+    actions:
+      - action: notify.notify
+        data:
+          message: "The camera battery is below 20 %."
+```
+
+**Tally light on while recording:**
+
+```yaml
+automation:
+  - alias: "Tally follows recording"
+    triggers:
+      - trigger: state
+        entity_id: switch.pyxis_6k_record
+        to: ["on", "off"]
+    actions:
+      - action: select.select_option
+        target:
+          entity_id: select.pyxis_6k_tally
+        data:
+          option: "{{ 'program' if trigger.to_state.state == 'on' else 'none' }}"
+```
+
+More ideas: start recording when a scene starts, warn when the remaining
+record time drops below 10 minutes, or show the camera's state on a wall
+tablet next to your other studio gear.
+
 ## Troubleshooting
 
-The **Connection** sensor shows whether the camera answers; its
-`offline_reason` attribute tells why it does not:
+**The camera is not discovered.** Check that Web media manager is enabled
+and that the camera and Home Assistant are on the same network segment (or
+that an mDNS reflector runs between your VLANs). You can always
+[add the camera by hand](#adding-by-hand).
+
+**"The camera gave an unexpected answer" when adding.** The exact answer is
+in **Settings → System → Logs** (search for *blackmagic_camera*). Please
+include that line when you open an issue.
+
+**The camera shows as unavailable.** The **Connection** sensor shows whether
+the camera answers; its `offline_reason` attribute tells why it does not:
 
 | `offline_reason` | Meaning | What to do |
 | --- | --- | --- |
@@ -219,9 +316,14 @@ The integration keeps checking (every 10 s, backing off to 30 s) and recovers
 by itself, including the push connection. A changed certificate is the
 exception: it is never accepted without your confirmation.
 
+**More detail in the log.** Turn on **Enable debug logging** on the
+integration's page, reproduce the problem, then turn it off again; Home
+Assistant then offers the log as a download. Passwords never appear in it.
+
 ## Security
 
-What the integration does to protect your camera and Home Assistant:
+Your camera can record, delete clips and stream, so this integration takes
+safety seriously. What it does for you:
 
 - **Certificate pinning**: with HTTPS and the camera's own certificate, the
   certificate's SHA-256 fingerprint is remembered at first contact. From then
@@ -235,16 +337,15 @@ What the integration does to protect your camera and Home Assistant:
 - **Untrusted answers**: responses are limited to 1 MiB, text to 255
   characters, and names the camera reports are checked before they are used
   in a request. A broken or tampered camera cannot crash or flood
-  Home Assistant. The parsers are fuzzed: randomly in every test run, and
-  coverage guided with [Atheris](https://github.com/google/atheris)
-  (`tests/fuzz/`).
+  Home Assistant. The parsers (including the Bonjour announcement) are
+  fuzzed: randomly in every test run, and coverage guided with
+  [Atheris](https://github.com/google/atheris) (`tests/fuzz/`).
 - **Gentle on the camera**: at most 4 requests at a time, one command at a
   time, and back-off while the camera is offline.
 - **Nothing to open**: the integration only connects out to the camera; it
   opens no ports, webhooks or listeners (discovery is done by Home Assistant
   itself, which listens for the camera's Bonjour announcement on the local
-  network) and has no dependencies beyond
-  Home Assistant itself.
+  network) and has no dependencies beyond Home Assistant itself.
 
 ### Local only
 
@@ -254,7 +355,8 @@ other service. Two automated checks back the **Local only** badge:
 - `scripts/check_local_only.py` (the badge's workflow) reads the manifest and
   the code: local IoT class, no cloud or webhook, no extra Python packages, no
   listeners or webhooks, connections only from `api.py`, and no hard-coded
-  internet addresses. Every address comes from your configuration.
+  internet addresses. Every address comes from your configuration or from
+  the camera's own announcement on your network.
 - The tests record every HTTP request, websocket and TLS connection during
   setup, certificate pinning, polling and commands, and check that all of
   them go to the configured camera. Real network access is blocked in the
@@ -279,8 +381,7 @@ manager. Recommended:
 | Firewall: allow | Home Assistant → camera TCP 443 (or 80 without security). Your own workstation → camera 443 (and 21/445 only if used). |
 | Firewall: block | Camera → Home Assistant and the rest of the LAN (the camera never needs to start a connection). Camera → internet, except DNS/NTP and Blackmagic Cloud or streaming if you use them. |
 
-See [SECURITY.md](SECURITY.md) to report a vulnerability and
-[CONTRIBUTING.md](CONTRIBUTING.md) to contribute.
+See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## Removal
 
@@ -289,6 +390,12 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability and
    `custom_components/blackmagic_camera`) and restart Home Assistant.
 
 Nothing is changed on the camera when the integration is removed.
+
+## Contributing
+
+Bug reports, test results with other camera models and pull requests are all
+welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to run the checks and
+tests.
 
 ## Quality scale
 

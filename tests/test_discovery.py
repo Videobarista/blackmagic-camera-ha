@@ -11,7 +11,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.blackmagic_camera.api import CannotConnect, InvalidAuth
+from custom_components.blackmagic_camera.api import ApiError, CannotConnect, InvalidAuth
 from custom_components.blackmagic_camera.const import CONF_CERT_FINGERPRINT, CONF_USE_HTTPS, DOMAIN
 from custom_components.blackmagic_camera.parsing import parse_camera_txt
 from homeassistant.config_entries import SOURCE_IGNORE, SOURCE_ZEROCONF
@@ -41,11 +41,14 @@ TXT: dict[str, Any] = {
 
 
 def _info(
-    properties: dict[str, Any] | None = None, address: str = HOST, hostname: str = "Studio-Camera-1"
+    properties: dict[str, Any] | None = None,
+    address: str = HOST,
+    hostname: str = "Studio-Camera-1",
+    extra: tuple[str, ...] = (),
 ) -> ZeroconfServiceInfo:
     return ZeroconfServiceInfo(
         ip_address=ip_address(address),
-        ip_addresses=[ip_address(address)],
+        ip_addresses=[ip_address(a) for a in (address, *extra)],
         port=80,
         hostname=f"{hostname}.local.",
         type="_http._tcp.local.",
@@ -142,6 +145,37 @@ async def test_discovered_camera_needs_login(
         CONF_CERT_FINGERPRINT: FINGERPRINT,
     }
     assert result["result"].unique_id == UNIQUE_ID
+
+
+async def test_discovery_prefers_ipv4(hass: HomeAssistant) -> None:
+    """A camera announced with IPv6 and IPv4 addresses is reached over IPv4."""
+    result = await _discover(hass, _info(address="fd00:10:10:1::42", extra=("fe80::1", HOST)))
+    assert result["step_id"] == "discovery_confirm"
+    assert result["description_placeholders"][CONF_HOST] == HOST
+
+    # Only IPv6 (not link-local): that address is used, in URL form.
+    hass.config_entries.flow.async_abort(result["flow_id"])
+    result = await _discover(hass, _info(address="fd00:10:10:1::42"))
+    assert result["description_placeholders"][CONF_HOST] == "[fd00:10:10:1::42]"
+
+
+async def test_unexpected_answer_is_logged(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """'See the log' has something to show: the camera's answer is logged."""
+    result = await _discover(hass, _info())
+    with patch(
+        "custom_components.blackmagic_camera.config_flow._async_validate",
+        side_effect=ApiError(400, "GET", "/system/product", "bad request"),
+    ):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["errors"] == {"base": "unknown"}
+    assert any(
+        record.levelname == "WARNING"
+        and "Unexpected answer from the camera at 192.0.2.10" in record.getMessage()
+        and "HTTP 400" in record.getMessage()
+        for record in caplog.records
+    )
 
 
 async def test_discovered_camera_unreachable(hass: HomeAssistant) -> None:
