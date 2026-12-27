@@ -6,12 +6,10 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.test_util.aiohttp import (
-    AiohttpClientMocker,
-    AiohttpClientMockResponse,
-)
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker, AiohttpClientMockResponse
 
+from custom_components.blackmagic_camera.const import DOMAIN
 from homeassistant.components.button import DOMAIN as BUTTON_DOMAIN, SERVICE_PRESS
 from homeassistant.components.number import ATTR_VALUE, DOMAIN as NUMBER_DOMAIN, SERVICE_SET_VALUE
 from homeassistant.components.select import (
@@ -25,7 +23,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 
-from .conftest import BASE, calls
+from .conftest import BASE, HOST, calls
 
 
 @pytest.fixture
@@ -285,7 +283,7 @@ async def test_command_errors(
     mock_camera: Callable[..., None],
     aioclient_mock: AiohttpClientMocker,
 ) -> None:
-    """Refused commands raise a readable error; an unreachable camera goes offline."""
+    """Failed commands raise a translated error; an unreachable camera goes offline."""
     aioclient_mock.put(f"{BASE}/video/iso", status=403, json={"error": "ISO is locked"})
     aioclient_mock.put(f"{BASE}/camera/colorBars", exc=TimeoutError())
     aioclient_mock.put(f"{BASE}/camera/tallyStatus", status=401)
@@ -296,16 +294,49 @@ async def test_command_errors(
 
     with pytest.raises(HomeAssistantError, match="ISO is locked"):
         await _call(hass, SELECT_DOMAIN, SERVICE_SELECT_OPTION, "select.pyxis_6k_iso", option="800")
-    with pytest.raises(HomeAssistantError):
+    # A rejected login fails the action and asks the user to sign in again.
+    with pytest.raises(HomeAssistantError) as err:
         await _call(
             hass, SELECT_DOMAIN, SERVICE_SELECT_OPTION, "select.pyxis_6k_tally", option="preview"
         )
+    assert err.value.translation_key == "invalid_auth"
+    await hass.async_block_till_done()
+    flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert [flow["context"]["source"] for flow in flows] == ["reauth"]
 
-    # A camera that does not answer is offline, not an error.
-    await _call(hass, SWITCH_DOMAIN, SERVICE_TURN_ON, "switch.pyxis_6k_color_bars")
+    # A command that does not arrive fails the action, and the camera goes
+    # offline right away.
+    with pytest.raises(HomeAssistantError) as err:
+        await _call(hass, SWITCH_DOMAIN, SERVICE_TURN_ON, "switch.pyxis_6k_color_bars")
+    assert err.value.translation_key == "cannot_connect"
+    assert err.value.translation_placeholders == {"host": HOST}
     await hass.async_block_till_done()
     assert hass.states.get("binary_sensor.pyxis_6k_connection").state == "off"
     assert hass.states.get("switch.pyxis_6k_color_bars").state == "unavailable"
+
+
+async def test_command_https_required(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_camera: Callable[..., None],
+    aioclient_mock: AiohttpClientMocker,
+) -> None:
+    """A camera switched to HTTPS only in the meantime fails the action clearly."""
+    aioclient_mock.put(
+        f"{BASE}/camera/colorBars",
+        status=307,
+        headers={"Location": f"https://{HOST}/control/api/v1/camera/colorBars"},
+    )
+    mock_camera()
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    with pytest.raises(HomeAssistantError) as err:
+        await _call(hass, SWITCH_DOMAIN, SERVICE_TURN_ON, "switch.pyxis_6k_color_bars")
+    assert err.value.translation_key == "https_required"
+    await hass.async_block_till_done()
+    assert config_entry.runtime_data.offline_reason == "https_required"
 
 
 async def test_default_preset_not_selectable(

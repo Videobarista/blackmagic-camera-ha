@@ -1,3 +1,7 @@
-# Installs Home Assistant and the matching pytest plugins.
-# Pinned for reproducible runs; Dependabot keeps it up to date.
-pytest-homeassistant-custom-component==0.13.375
+# Home Assistant's own test package is released together with Home Assistant;
+# keep both on the same version. The bluetooth extra pins the Bluetooth
+# libraries to the versions that Home Assistant release uses: the package's
+# fixtures patch them for every test, also in integrations without Bluetooth.
+homeassistant==2026.12.3
+pytest-homeassistant[bluetooth]==2026.12.3
+pytest-cov==7.1.0

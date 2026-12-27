@@ -28,7 +28,11 @@ The maintainer reviews pull requests and may ask for changes before merging.
 
 - **Tests**: new functionality comes with tests in `tests/`, and every bug fix
   comes with a test that fails without the fix. The config flow stays fully
-  covered, in line with the Home Assistant quality scale (Bronze).
+  covered and every module stays above 95 % coverage, in line with the Home
+  Assistant quality scale (Gold). The Tests workflow fails below 95 %.
+- **Quality scale**: a change that touches a rule in
+  `custom_components/blackmagic_camera/quality_scale.yaml` updates that file
+  too: every rule is `done`, or `exempt` with the reason.
 - **Style**: code passes `ruff check` and `ruff format` with the settings in
   `ruff.toml` (including the security rules).
 - **Language**: code, comments, documentation and commit messages in English.
@@ -49,7 +53,7 @@ pip install -r requirements_test.txt -r requirements_lint.txt
 ruff check .
 ruff format --check .
 python3 scripts/check_local_only.py
-pytest
+pytest --cov=custom_components.blackmagic_camera --cov-report=term-missing
 ```
 
 Coverage guided fuzzing of the parsers with Atheris (Python 3.11 to 3.13 at

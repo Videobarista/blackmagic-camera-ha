@@ -38,6 +38,18 @@
           "password": "Alleen nodig als secure login is ingesteld in Blackmagic Camera Setup."
         }
       },
+      "reauth_confirm": {
+        "title": "Opnieuw inloggen bij {name}",
+        "description": "De camera op {host} weigert de gebruikersnaam of het wachtwoord. Vul de login van Secure login in Blackmagic Camera Setup → Network Access in. Het adres, de HTTPS-instelling en het vertrouwde certificaat blijven zoals ze zijn; die wijzig je met Opnieuw configureren.",
+        "data": {
+          "username": "Gebruikersnaam",
+          "password": "Wachtwoord"
+        },
+        "data_description": {
+          "username": "De gebruiker die onder Secure login op de camera is ingesteld.",
+          "password": "Het wachtwoord van die gebruiker."
+        }
+      },
       "discovery_confirm": {
         "title": "Blackmagic-camera gevonden",
         "description": "**{name}** ({product}, firmware {firmware}) gevonden op {host}.\n\nKies hoe je verbinding maakt, net als bij handmatig toevoegen. Staat web media manager op **Enabled with security only** (aanbevolen), laat dan **HTTPS gebruiken** aan en vul de gebruikersnaam en het wachtwoord van Secure login in. Staat hij op **Enabled**, zet **HTTPS gebruiken** dan uit en laat de login leeg.\n\nEr gaat niets naar de camera totdat je op **Verzenden** klikt.",
@@ -61,13 +73,15 @@
       "unknown": "De camera gaf een onverwacht antwoord. De details staan in het Home Assistant-logboek (Instellingen → Systeem → Logboeken).",
       "invalid_host": "Vul een IP-adres of hostnaam in, eventueel met poort (bijv. 192.168.1.50 of pyxis.local:443).",
       "api_unavailable": "De camera antwoordt, maar de REST API is zo niet bereikbaar. Controleer in Blackmagic Camera Setup → Network Access of 'Web media manager' aan staat.",
-      "https_required": "De camera accepteert alleen HTTPS (web media manager 'Enabled with security only'). Zet 'HTTPS gebruiken' aan en vul de gebruikersnaam en het wachtwoord van de camera in."
+      "https_required": "De camera accepteert alleen HTTPS (web media manager 'Enabled with security only'). Zet 'HTTPS gebruiken' aan en vul de gebruikersnaam en het wachtwoord van de camera in.",
+      "certificate_changed": "De camera toont een ander TLS-certificaat dan het vertrouwde, dus de login is niet verstuurd. Is de camera bijgewerkt of gereset? Vertrouw dan eerst het nieuwe certificaat onder Instellingen → Reparaties."
     },
     "abort": {
       "already_configured": "Deze camera is al geconfigureerd.",
       "reconfigure_successful": "De verbinding is bijgewerkt.",
       "not_blackmagic_camera": "Dit apparaat is geen Blackmagic-camera met camerabediening.",
-      "already_in_progress": "Deze camera wordt al ingesteld."
+      "already_in_progress": "Deze camera wordt al ingesteld.",
+      "reauth_successful": "De login is bijgewerkt."
     }
   },
   "options": {
@@ -460,13 +474,19 @@
       "message": "De camera weigerde het verzoek naar {path}: {error}"
     },
     "cannot_connect": {
-      "message": "De camera op {host} is niet bereikbaar."
+      "message": "De camera op {host} antwoordt niet. Staat hij aan en is hij verbonden met het netwerk?"
     },
     "invalid_auth": {
-      "message": "De camera weigert de gebruikersnaam of het wachtwoord. Configureer de integratie opnieuw."
+      "message": "De camera weigert de gebruikersnaam of het wachtwoord. Log opnieuw in via de melding onder Instellingen → Apparaten & diensten."
     },
     "invalid_option": {
       "message": "{option} is geen geldige optie."
+    },
+    "https_required": {
+      "message": "De camera op {host} accepteert alleen HTTPS. Configureer de integratie opnieuw met 'HTTPS gebruiken' en de login van de camera."
+    },
+    "update_failed": {
+      "message": "Onverwacht antwoord van de camera bij het lezen van {path}: {error}"
     }
   },
   "issues": {

@@ -12,7 +12,7 @@ import aiohttp
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryError, HomeAssistantError
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -73,6 +73,11 @@ _ISSUE_REASONS = frozenset(
 _FIXABLE_REASONS = frozenset({REASON_CERTIFICATE_CHANGED})
 # Answers meaning "this firmware does not know that call".
 _NOT_FOUND_STATUS = frozenset({404, 405, 501})
+
+
+def _auth_failed() -> ConfigEntryAuthFailed:
+    """Return the error that makes Home Assistant ask for the login again."""
+    return ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="invalid_auth")
 
 
 class BlackmagicCameraCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -151,9 +156,8 @@ class BlackmagicCameraCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             await self._async_ensure_pinned()
             caps, data = await async_probe_capabilities(self.api)
         except InvalidAuth as err:
-            raise ConfigEntryError(
-                translation_domain=DOMAIN, translation_key="invalid_auth"
-            ) from err
+            # Home Assistant asks the user to sign in again (reauthentication).
+            raise _auth_failed() from err
         except BlackmagicCameraError as err:
             stored = await self._store.async_load()
             if stored:
@@ -332,9 +336,7 @@ class BlackmagicCameraCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 await self._async_ensure_pinned()
                 await self.api.get(P_PRODUCT)
             except InvalidAuth as err:
-                raise UpdateFailed(
-                    translation_domain=DOMAIN, translation_key="invalid_auth"
-                ) from err
+                raise _auth_failed() from err
             except BlackmagicCameraError as err:
                 return self._still_offline(err)
             self._set_online()
@@ -354,9 +356,7 @@ class BlackmagicCameraCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 connection_errors += 1
                 last_error = result
             elif isinstance(result, InvalidAuth):
-                raise UpdateFailed(
-                    translation_domain=DOMAIN, translation_key="invalid_auth"
-                ) from result
+                raise _auth_failed() from result
             elif isinstance(result, ApiError):
                 # The property exists but has no value right now
                 # (no lens attached, display unplugged, ...).
@@ -366,7 +366,11 @@ class BlackmagicCameraCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     missing += 1
                     last_error = result
             elif isinstance(result, BaseException):
-                raise UpdateFailed(f"Unexpected error reading {path}: {result!r}") from result
+                raise UpdateFailed(
+                    translation_domain=DOMAIN,
+                    translation_key="update_failed",
+                    translation_placeholders={"path": path, "error": repr(result)},
+                ) from result
             else:
                 data[path] = result
 
@@ -376,9 +380,7 @@ class BlackmagicCameraCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             try:
                 await self.api.get(P_PRODUCT)
             except InvalidAuth as err:
-                raise UpdateFailed(
-                    translation_domain=DOMAIN, translation_key="invalid_auth"
-                ) from err
+                raise _auth_failed() from err
             except BlackmagicCameraError as err:
                 return self._still_offline(err)
         if connection_errors:
@@ -427,7 +429,7 @@ class BlackmagicCameraCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             await self._async_ensure_pinned()
             caps, data = await async_probe_capabilities(self.api)
         except InvalidAuth as err:
-            raise UpdateFailed(translation_domain=DOMAIN, translation_key="invalid_auth") from err
+            raise _auth_failed() from err
         except BlackmagicCameraError as err:
             return self._still_offline(err)
 
@@ -478,15 +480,23 @@ class BlackmagicCameraCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 translation_placeholders={"path": path, "error": str(err)},
             ) from err
         except InvalidAuth as err:
+            self.config_entry.async_start_reauth(self.hass)
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="invalid_auth"
             ) from err
-        except CannotConnect as err:
-            # Not an error: the camera was switched off or left the network.
-            # Mark it offline right away so its entities become unavailable.
+        except (CannotConnect, HttpsRequired) as err:
+            # The camera was switched off or left the network: mark it offline
+            # right away so its entities become unavailable, and tell the
+            # caller (a script or automation) that the command did not arrive.
             _LOGGER.debug("Command %s %s not delivered: %s", method.upper(), path, err)
             self._still_offline(err)
-            return
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="https_required"
+                if isinstance(err, HttpsRequired)
+                else "cannot_connect",
+                translation_placeholders={"host": self.api.host},
+            ) from err
 
         to_refresh = list(refresh) if refresh is not None else [path]
         if to_refresh:

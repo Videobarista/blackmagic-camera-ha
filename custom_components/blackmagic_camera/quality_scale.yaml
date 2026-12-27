@@ -1,6 +1,7 @@
 # Self assessment against the Home Assistant integration quality scale.
-# Custom integrations are not graded by Home Assistant; this file documents
-# that the integration is aligned with the Bronze tier.
+# Home Assistant only grades core integrations; this file documents that this
+# custom integration is aligned with the Gold tier (Bronze, Silver and Gold
+# rules). Platinum is not a goal and its rules are not listed.
 rules:
   # Bronze
   action-setup:
@@ -37,18 +38,80 @@ rules:
       Cameras are often switched off. The config flow tests the connection;
       at startup the integration sets up offline (entities unavailable, a
       connectivity sensor shows the state) and reconnects automatically.
+      Rejected credentials do fail the setup and start reauthentication.
   unique-config-entry: done
 
-  # Higher tiers are not a goal, these happen to be in place already
-  discovery: done
-  discovery-update-info: done
+  # Silver
+  action-exceptions:
+    status: done
+    comment: >-
+      There are no integration service actions; entity actions raise a
+      translated HomeAssistantError when the camera refuses a command, cannot
+      be reached or rejects the login, and ServiceValidationError for an
+      option that does not exist.
   config-entry-unloading: done
-  diagnostics: done
+  docs-configuration-parameters: done
+  docs-installation-parameters: done
+  entity-unavailable: done
+  integration-owner: done
+  log-when-unavailable:
+    status: done
+    comment: >-
+      Going offline is logged once (with the reason), coming back once; the
+      checks in between are not logged.
+  parallel-updates: done
+  reauthentication-flow:
+    status: done
+    comment: >-
+      For cameras with Secure login. Only the login is asked; the address,
+      HTTPS setting and the pinned certificate stay as they are.
+  test-coverage:
+    status: done
+    comment: Every module is above 95 %; the Tests workflow fails below 95 %.
+
+  # Gold
+  devices: done
+  diagnostics:
+    status: done
+    comment: Host, credentials, stream keys, the camera name and media volume names are redacted.
+  discovery:
+    status: done
+    comment: >-
+      Bonjour (zeroconf): the camera announces _http._tcp with
+      capabilities=cameraControl; Home Assistant itself listens.
+  discovery-update-info:
+    status: done
+    comment: The unique ID from the announcement updates the address of a known camera.
+  docs-data-update: done
+  docs-examples: done
+  docs-known-limitations: done
+  docs-supported-devices: done
+  docs-supported-functions: done
+  docs-troubleshooting: done
+  docs-use-cases: done
+  dynamic-devices:
+    status: exempt
+    comment: Each config entry is exactly one camera; it has no sub-devices that come and go.
   entity-category: done
+  entity-device-class:
+    status: done
+    comment: >-
+      Device classes are set where one fits (battery, voltage, duration, data
+      rate, enum, connectivity). Colour temperature in kelvin, audio gain,
+      lens values and percentages of media space have no matching class; a
+      temperature class would make Home Assistant convert kelvin to degrees.
   entity-disabled-by-default: done
   entity-translations: done
-  entity-unavailable: done
   exception-translations: done
   icon-translations: done
-  parallel-updates: done
   reconfiguration-flow: done
+  repair-issues:
+    status: done
+    comment: >-
+      REST API switched off, HTTPS required, and a changed TLS certificate
+      (fixable: the repair shows both fingerprints and trusts the new one).
+  stale-devices:
+    status: exempt
+    comment: >-
+      Each config entry is exactly one camera; its device is removed together
+      with the entry.

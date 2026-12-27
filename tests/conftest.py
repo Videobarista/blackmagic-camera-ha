@@ -9,8 +9,8 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.blackmagic_camera.const import CONF_USE_HTTPS, CONF_USE_WEBSOCKET, DOMAIN
 from homeassistant.const import CONF_HOST, CONF_VERIFY_SSL

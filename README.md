@@ -9,7 +9,7 @@
 [![Local only](https://github.com/Videobarista/blackmagic-camera-ha/actions/workflows/local-only.yml/badge.svg?branch=main)](https://github.com/Videobarista/blackmagic-camera-ha/actions/workflows/local-only.yml)
 [![IoT class](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FVideobarista%2Fblackmagic-camera-ha%2Fmain%2Fcustom_components%2Fblackmagic_camera%2Fmanifest.json&query=%24.iot_class&label=IoT%20class&color=41BDF5)](#local-only)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Quality scale: Bronze](https://img.shields.io/badge/quality%20scale-aligned%20with%20Bronze-cd7f32.svg)](#quality-scale)
+[![Aligned with the Home Assistant quality scale: Gold](https://img.shields.io/badge/quality%20scale-aligned%20with%20Gold-ffd700.svg)](#quality-scale)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Videobarista/blackmagic-camera-ha/badge)](https://scorecard.dev/viewer/?uri=github.com/Videobarista/blackmagic-camera-ha)
 
 [![Open your Home Assistant instance and open this repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Videobarista&repository=blackmagic-camera-ha&category=integration)
@@ -61,7 +61,25 @@ nothing.
 That's it! Your camera now appears as a device with its controls and sensors.
 No discovery card? See [Adding by hand](#adding-by-hand).
 
-## Supported cameras
+## Use cases
+
+- **One-person studio or podcast**: start and stop recording from a
+  dashboard, a wall tablet or a single button, and see at a glance that the
+  camera really records and how much card space is left.
+- **Tally without extra hardware**: let your vision mixer, a scene or an
+  automation set the camera's tally light to preview or program.
+- **Locked-off or remote camera**: a camera on a crane, in a hide or high up
+  in a venue can be checked and adjusted (ISO, shutter, white balance, iris,
+  focus) without walking up to it, and you get a message when the battery or
+  the media runs low.
+- **Events and church services**: record on a schedule or with the rest of
+  the show, and switch everything back to a known preset afterwards.
+- **Livestreams** (optional): start and stop the camera's built-in stream and
+  keep an eye on its status, bitrate and cache.
+
+See [Examples](#examples) for ready-to-use automations.
+
+## Supported devices
 
 Any camera with the Blackmagic Camera Control REST API, among others:
 
@@ -74,34 +92,43 @@ Any camera with the Blackmagic Camera Control REST API, among others:
 | Blackmagic Studio Camera 4K Plus / Pro (G2), 6K Pro, Micro Studio Camera 4K G2 | Should work (same API) |
 | Blackmagic Pocket Cinema Camera 4K / 6K G2 / 6K Pro | Should work on firmware with the REST API |
 
+Each camera is added as one device with its own entities; any number of
+cameras can be added side by side. Cameras without the REST API (older
+models that are only controlled over Bluetooth or SDI) are not supported,
+see [Known limitations](#known-limitations).
+
 Got another model? Feedback is very welcome: please open an issue and attach
 the diagnostics file (**Settings → Devices & services → Blackmagic Camera →
 ⋮ → Download diagnostics**). Camera names, media names and passwords are
 removed from it automatically.
 
-## How it works
+## Data updates
 
-- **Instant updates**: changes on the camera arrive within a fraction of a
-  second over the camera's notification websocket (local push). Polling
-  covers the rest, and everything when the websocket is unavailable.
-- **Made for your camera**: every camera model supports a different part of
-  the API. Each property is probed once and only gets an entity when the
-  camera supports it, so a PYXIS gets no ND filter and a URSA Broadcast G2
-  does.
+The camera tells Home Assistant about changes itself, and polling fills in
+the rest:
+
+| What | How often |
+| --- | --- |
+| Everything the camera pushes (on current firmware most controls and sensors) | Instantly, over the camera's notification websocket (local push) |
+| Fast changing values the websocket does not cover (record state, media, lens, exposure) | Every polling interval (default 10 s) |
+| Everything else the websocket does not cover | Every 6th poll (once a minute by default) |
+| A full check of all values, also with the websocket | Every 30th poll (every 5 minutes by default) |
+| A command you send | Read back right after the camera accepts it |
+
+Without a websocket (older firmware, or push turned off in the options) all
+values are polled, the fast ones every interval and the rest every 6th poll.
+
 - **Relaxed when the camera is off**: offline is a normal state, not an
   error. Home Assistant starts as usual, the entities show as unavailable and
   the *Connection* sensor shows the camera as disconnected. A camera that is
   switched off is noticed within about 20 s. One small request checks for its
   return every 10 s, backing off to every 30 s; when it answers again,
   everything is refreshed and push updates resume. Going offline and coming
-  back are logged as information only.
+  back are logged once, as information.
+- **Gentle on the camera**: at most 4 requests at a time and one command at a
+  time.
 - **Light on Home Assistant**: pushed changes only update the entities that
   read the changed value, so several cameras can run side by side.
-- **Tidy device page**: main controls, sensors, configuration and diagnostics
-  are separated by entity category and grouped by name (*Lens …*,
-  *Audio 1 …*, *Monitor LCD …*, *Color …*, *Stream …*). Niche entities are
-  disabled by default; enable the ones you need.
-- English and Dutch translations.
 
 ## Installation
 
@@ -168,16 +195,46 @@ camera by hand.
 | Verify SSL certificate | Only for a certificate signed by a trusted authority. Leave off for the camera's own (self-signed) certificate: it is then pinned, see [Security](#security) |
 | Username / Password | Only when secure login is configured on the camera |
 
-### Changing settings later
+When the camera was discovered, the same fields appear without *Host*;
+**Use HTTPS** is then on by default.
 
-- **Reconfigure** changes the connection (address, HTTPS, login). The camera
-  keeps its entities and history.
-- **Configure** sets the polling interval (default 10 s) and can turn push
-  updates (websocket) off.
+### Options
 
-## Entities
+**Settings → Devices & services → Blackmagic Camera → Configure**
 
-Entities are only created for features your camera reports. Names with
+| Option | Default | Description |
+| --- | --- | --- |
+| Polling interval | 10 s (5 to 300 s) | How often values the camera does not push are read. It is also the starting interval for checking whether a switched-off camera is back. |
+| Use push updates (websocket) | On | Changes arrive instantly from the camera. Turn off to rely on polling only, for example when a firewall blocks the websocket. |
+
+Changing an option reloads the camera's entities.
+
+### Reconfigure
+
+**⋮ → Reconfigure** changes the connection: address, HTTPS, certificate
+check and login. The camera keeps its entities and history.
+
+### Signing in again
+
+When the camera rejects the stored username or password (the password was
+changed in Blackmagic Camera Setup), Home Assistant shows a notice under
+**Settings → Devices & services**: open it and enter the new login. Only the login is asked; the address, HTTPS setting and trusted
+certificate stay as they are, and the login is never sent to a camera that
+presents a different certificate.
+
+## Supported functions
+
+- **Made for your camera**: every camera model supports a different part of
+  the API. Each property is probed once and only gets an entity when the
+  camera supports it, so a PYXIS gets no ND filter and a URSA Broadcast G2
+  does.
+- **Tidy device page**: main controls, sensors, configuration and diagnostics
+  are separated by entity category and grouped by name (*Lens …*,
+  *Audio 1 …*, *Monitor LCD …*, *Color …*, *Stream …*). Niche entities are
+  disabled by default; enable the ones you need.
+- English and Dutch translations, including error messages.
+
+Names with
 `{n}` exist per audio channel, media slot or function button, names with
 `{display}` per monitoring output (for example LCD, FrontUSBC, MainSDI).
 
@@ -246,15 +303,7 @@ For people who use the camera's built-in streaming. All of these are
 The stream destination itself is configured on the camera or with a
 Blackmagic streaming XML file in Blackmagic Camera Setup.
 
-### No camera image
-
-The REST API has no endpoint for a live picture or snapshot, so this
-integration cannot offer a camera entity. *Capture still* stores a
-Blackmagic RAW frame on the camera's media; it is not sent to Home Assistant.
-For a picture in Home Assistant, feed the camera's HDMI/SDI output into a
-streaming encoder or capture device that Home Assistant supports.
-
-## Automation ideas
+## Examples
 
 Entity IDs depend on your camera's name; replace `pyxis_6k` with yours.
 
@@ -290,9 +339,74 @@ automation:
           option: "{{ 'program' if trigger.to_state.state == 'on' else 'none' }}"
 ```
 
-More ideas: start recording when a scene starts, warn when the remaining
-record time drops below 10 minutes, or show the camera's state on a wall
-tablet next to your other studio gear.
+**Warn when the card is almost full:**
+
+```yaml
+automation:
+  - alias: "Camera media almost full"
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.pyxis_6k_remaining_record_time
+        below: 10
+    conditions:
+      - condition: state
+        entity_id: switch.pyxis_6k_record
+        state: "on"
+    actions:
+      - action: notify.notify
+        data:
+          message: "Less than 10 minutes of record time left on the camera."
+```
+
+**Record together with the show, then back to a known look:**
+
+```yaml
+script:
+  camera_show:
+    alias: "Camera: record the show"
+    sequence:
+      - action: select.select_option
+        target:
+          entity_id: select.pyxis_6k_preset
+        data:
+          option: "Show"
+      - action: switch.turn_on
+        target:
+          entity_id: switch.pyxis_6k_record
+```
+
+Replace `Show` with the name of one of your camera presets (`.cset`). If the
+camera cannot be reached, the action fails with a clear message instead of
+silently doing nothing, so a script or automation can react to it.
+
+More ideas: start recording when a scene starts, or show the camera's state
+on a wall tablet next to your other studio gear.
+
+## Known limitations
+
+- **No camera image**: the REST API has no endpoint for a live picture or
+  snapshot, so this integration cannot offer a camera entity. *Capture still*
+  stores a Blackmagic RAW frame on the camera's media; it is not sent to Home
+  Assistant. For a picture in Home Assistant, feed the camera's HDMI/SDI
+  output into a streaming encoder or capture device that Home Assistant
+  supports.
+- **Capture still**: PYXIS firmware 10.2 answers this API call with an
+  error while the camera's own still button works, so the button is disabled
+  by default.
+- **No clip or file management**: the integration only uses the Camera
+  Control REST API. Downloading or deleting clips, FTP and SMB are not used,
+  and it never logs in to the camera's web pages.
+- **Cameras without the REST API**: older models that are only controlled
+  over Bluetooth or SDI cannot be used.
+- **Livestream destination**: the platform, server and key are set on the
+  camera or with a Blackmagic streaming XML file, not from Home Assistant.
+- **Discovery across VLANs** needs an mDNS reflector; otherwise add the
+  camera by hand.
+- **New features after a firmware update** appear automatically; entities
+  for features the camera no longer offers stay as *not provided* until you
+  delete them in their settings.
+- **Tested hardware**: only the PYXIS 6K has been tested by the author; the
+  other models in [Supported devices](#supported-devices) use the same API.
 
 ## Troubleshooting
 
@@ -304,6 +418,15 @@ that an mDNS reflector runs between your VLANs). You can always
 **"The camera only accepts HTTPS" when adding.** The camera is set to
 *Enabled with security only*: turn on **Use HTTPS** and enter the username
 and password from Secure login.
+
+**Home Assistant asks to sign in again.** The camera rejected the stored
+username or password, usually after the password was changed in Blackmagic
+Camera Setup. Open the notice under **Settings → Devices & services** and
+enter the new login, see [Signing in again](#signing-in-again).
+
+**An action fails with "The camera did not answer".** The camera was
+switched off or left the network just before the command. It is marked
+offline right away and picked up again automatically when it is back.
 
 **"The camera gave an unexpected answer" when adding.** The exact answer is
 in **Settings → System → Logs** (search for *blackmagic_camera*). Please
@@ -407,10 +530,33 @@ tests.
 
 ## Quality scale
 
-This integration is aligned with the Home Assistant quality scale: **Bronze**
-(self assessment in
-[`quality_scale.yaml`](custom_components/blackmagic_camera/quality_scale.yaml)).
+**Aligned with the Home Assistant quality scale: Gold.**
+
+This integration follows every rule of the Bronze, Silver and Gold tiers of
+the [Home Assistant integration quality scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/),
+or is exempt from it for a stated reason. The self assessment, rule by rule,
+is in [`quality_scale.yaml`](custom_components/blackmagic_camera/quality_scale.yaml).
 Home Assistant only grades core integrations, so no official tier is claimed.
+
+What that means for you:
+
+- Set up from the UI, found automatically on the network, and the address
+  follows the camera when it changes.
+- A camera that is off is simply offline: no errors, no failed setup.
+- A changed password or certificate leads to a clear notice with a fix
+  instead of a broken integration.
+- Translated entity names, icons and error messages; diagnostics without
+  passwords or names.
+- Tested: every module is above 95 % test coverage (the Tests workflow checks
+  this on every change).
+
+| Exempt rule | Why |
+| --- | --- |
+| action-setup, docs-actions | No service actions; everything is an entity |
+| docs-conditions, docs-triggers | No own conditions or triggers |
+| entity-event-setup | Entities get their updates from the coordinator |
+| test-before-setup | A camera that is off must not fail the setup; it starts offline and connects when it is on. A rejected login does fail the setup and asks to sign in again. |
+| dynamic-devices, stale-devices | One camera per entry, without sub-devices |
 
 ## Disclaimer
 
