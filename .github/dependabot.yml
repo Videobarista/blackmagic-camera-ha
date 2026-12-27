@@ -1,10 +1,25 @@
 version: 2
 updates:
+  # One grouped pull request per ecosystem per month instead of one per
+  # dependency. Grouping also keeps homeassistant and pytest-homeassistant on
+  # the same version, which they need.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "monthly"
+    commit-message:
+      prefix: "ci"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
       interval: "monthly"
+    commit-message:
+      prefix: "ci"
+    groups:
+      python:
+        patterns:
+          - "*"

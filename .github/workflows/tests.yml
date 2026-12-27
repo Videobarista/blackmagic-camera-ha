@@ -29,3 +29,4 @@ jobs:
           pytest
           --cov=custom_components.blackmagic_camera
           --cov-report=term-missing
+          --cov-fail-under=95
