@@ -23,7 +23,14 @@ from homeassistant.helpers.selector import (
 )
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
-from .api import ApiError, BlackmagicCameraError, CannotConnect, HttpsRequired, InvalidAuth
+from .api import (
+    ApiError,
+    BlackmagicCameraError,
+    CannotConnect,
+    CertificateMismatch,
+    HttpsRequired,
+    InvalidAuth,
+)
 from .const import (
     CONF_CERT_FINGERPRINT,
     CONF_SCAN_INTERVAL,
@@ -64,6 +71,31 @@ def _connection_schema(defaults: Mapping[str, Any]) -> vol.Schema:
     )
 
 
+def _login_schema(username: str | None) -> vol.Schema:
+    """Return the login form; the rejected password is not filled in."""
+    return vol.Schema(
+        {
+            vol.Optional(CONF_USERNAME, description={"suggested_value": username}): TextSelector(
+                TextSelectorConfig(autocomplete="username")
+            ),
+            vol.Optional(CONF_PASSWORD): TextSelector(
+                TextSelectorConfig(type=TextSelectorType.PASSWORD, autocomplete="current-password")
+            ),
+        }
+    )
+
+
+def _with_login(data: Mapping[str, Any], user_input: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the connection settings with the login from the form."""
+    updated = {
+        key: value for key, value in data.items() if key not in (CONF_USERNAME, CONF_PASSWORD)
+    }
+    if username := str(user_input.get(CONF_USERNAME) or "").strip():
+        updated[CONF_USERNAME] = username
+        updated[CONF_PASSWORD] = str(user_input.get(CONF_PASSWORD) or "")
+    return updated
+
+
 def _clean_input(user_input: Mapping[str, Any]) -> dict[str, Any] | None:
     """Normalize the form input; None when the host is not valid."""
     host = normalize_host(str(user_input[CONF_HOST]))
@@ -74,10 +106,7 @@ def _clean_input(user_input: Mapping[str, Any]) -> dict[str, Any] | None:
         CONF_USE_HTTPS: bool(user_input.get(CONF_USE_HTTPS, False)),
         CONF_VERIFY_SSL: bool(user_input.get(CONF_VERIFY_SSL, False)),
     }
-    if username := str(user_input.get(CONF_USERNAME) or "").strip():
-        data[CONF_USERNAME] = username
-        data[CONF_PASSWORD] = str(user_input.get(CONF_PASSWORD) or "")
-    return data
+    return _with_login(data, user_input)
 
 
 def _pick_address(info: ZeroconfServiceInfo) -> IPv4Address | IPv6Address | None:
@@ -128,21 +157,25 @@ class BlackmagicCameraConfigFlow(ConfigFlow, domain=DOMAIN):
         self._discovered: dict[str, str] = {}
 
     async def _async_try_connect(
-        self, data: dict[str, Any], errors: dict[str, str]
+        self, data: dict[str, Any], errors: dict[str, str], *, repin: bool = True
     ) -> dict[str, Any] | None:
         """Validate the connection, filling errors on failure.
 
         With HTTPS and a self signed certificate, the certificate seen now is
         pinned (stored in data) and the connection is validated with it.
+        With ``repin`` off a certificate that is already pinned is kept, so a
+        new login is never sent to a camera that presents another certificate.
         """
         try:
-            if pins_certificate(data):
+            if pins_certificate(data) and (repin or not data.get(CONF_CERT_FINGERPRINT)):
                 data[CONF_CERT_FINGERPRINT] = await async_get_fingerprint(
                     self.hass, data[CONF_HOST]
                 )
             return await _async_validate(self.hass, data)
         except InvalidAuth:
             errors["base"] = "invalid_auth"
+        except CertificateMismatch:
+            errors["base"] = "certificate_changed"
         except CannotConnect:
             errors["base"] = "cannot_connect"
         except HttpsRequired:
@@ -292,6 +325,32 @@ class BlackmagicCameraConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=_connection_schema(user_input or entry.data),
+            errors=errors,
+        )
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
+        """Start when the camera rejects the stored username or password."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for the camera's login again.
+
+        Only the login changes; the address, HTTPS setting and the pinned
+        certificate stay as they are (use Reconfigure to change those).
+        """
+        entry = self._get_reauth_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            data = _with_login(entry.data, user_input)
+            if await self._async_try_connect(data, errors, repin=False) is not None:
+                return self.async_update_reload_and_abort(entry, data=data)
+
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=_login_schema((user_input or entry.data).get(CONF_USERNAME)),
+            description_placeholders={"name": entry.title, "host": entry.data[CONF_HOST]},
             errors=errors,
         )
 

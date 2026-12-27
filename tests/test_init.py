@@ -10,8 +10,8 @@ from typing import Any
 import aiohttp
 from freezegun.api import FrozenDateTimeFactory
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.blackmagic_camera.const import (
     CONF_USE_WEBSOCKET,
@@ -380,3 +380,62 @@ async def test_options_update_reloads(
     await hass.async_block_till_done()
     assert config_entry.state is ConfigEntryState.LOADED
     assert config_entry.runtime_data.update_interval == timedelta(seconds=20)
+
+
+async def test_unexpected_error_is_reported_translated(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_camera: Callable[..., None],
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """An error the integration does not expect fails the update with a clear text."""
+    mock_camera()
+    await _setup(hass, config_entry)
+    coordinator = config_entry.runtime_data
+
+    aioclient_mock.clear_requests()
+    mock_camera({"/transports/0/record": {"status": 0, "exc": ValueError("odd answer")}})
+    freezer.tick(timedelta(seconds=11))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert not coordinator.last_update_success
+    error = coordinator.last_exception
+    assert error.translation_key == "update_failed"
+    assert error.translation_placeholders["path"] == "/transports/0/record"
+
+
+async def test_changed_features_reload_the_entities(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_camera: Callable[..., None],
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A camera that returns with other features (new firmware) gets new entities."""
+    mock_camera()
+    await _setup(hass, config_entry)
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    # Home Assistant starts while the camera is off: the cached features are used.
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{BASE}/system/product", exc=aiohttp.ClientConnectionError())
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.pyxis_6k_connection").state == STATE_OFF
+
+    # It comes back after a firmware update that dropped the color bars.
+    aioclient_mock.clear_requests()
+    mock_camera({"/camera/colorBars": {"status": 501}})
+    freezer.tick(timedelta(seconds=11))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert "features changed, reloading entities" in caplog.text
+    assert config_entry.state is ConfigEntryState.LOADED
+    # The old entity is no longer provided (it can be deleted from its settings).
+    assert hass.states.get("switch.pyxis_6k_color_bars").attributes.get("restored") is True
+    assert hass.states.get("select.pyxis_6k_iso").state == "400"

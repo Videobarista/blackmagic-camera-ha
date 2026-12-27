@@ -38,6 +38,18 @@
           "password": "Only needed when secure login is set in Blackmagic Camera Setup."
         }
       },
+      "reauth_confirm": {
+        "title": "Sign in to {name} again",
+        "description": "The camera at {host} rejected the username or password. Enter the login from Secure login in Blackmagic Camera Setup → Network Access. The address, HTTPS setting and trusted certificate stay as they are; use Reconfigure to change those.",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        },
+        "data_description": {
+          "username": "The user set under Secure login on the camera.",
+          "password": "The password of that user."
+        }
+      },
       "discovery_confirm": {
         "title": "Blackmagic camera found",
         "description": "Found **{name}** ({product}, firmware {firmware}) at {host}.\n\nChoose how to connect, just like when adding a camera by hand. With web media manager **Enabled with security only** (recommended), keep **Use HTTPS** on and enter the username and password from Secure login. With **Enabled**, turn **Use HTTPS** off and leave the login empty.\n\nNothing is sent to the camera until you select **Submit**.",
@@ -61,13 +73,15 @@
       "unknown": "The camera gave an unexpected answer. The details are in the Home Assistant log (Settings → System → Logs).",
       "invalid_host": "Enter an IP address or host name, optionally with a port (e.g. 192.168.1.50 or pyxis.local:443).",
       "api_unavailable": "The camera answers, but its REST API cannot be reached this way. In Blackmagic Camera Setup → Network Access, check that 'Web media manager' is enabled.",
-      "https_required": "The camera only accepts HTTPS (web media manager 'Enabled with security only'). Turn on 'Use HTTPS' and enter the camera's username and password."
+      "https_required": "The camera only accepts HTTPS (web media manager 'Enabled with security only'). Turn on 'Use HTTPS' and enter the camera's username and password.",
+      "certificate_changed": "The camera presents a different TLS certificate than the trusted one, so the login was not sent. If the camera was updated or reset, first trust the new certificate under Settings → Repairs."
     },
     "abort": {
       "already_configured": "This camera is already configured.",
       "reconfigure_successful": "The connection was updated.",
       "not_blackmagic_camera": "This device is not a Blackmagic camera with camera control.",
-      "already_in_progress": "This camera is already being set up."
+      "already_in_progress": "This camera is already being set up.",
+      "reauth_successful": "The login was updated."
     }
   },
   "options": {
@@ -460,13 +474,19 @@
       "message": "The camera refused the request to {path}: {error}"
     },
     "cannot_connect": {
-      "message": "Cannot reach the camera at {host}."
+      "message": "The camera at {host} did not answer. Is it switched on and connected to the network?"
     },
     "invalid_auth": {
-      "message": "The camera rejected the username or password. Reconfigure the integration."
+      "message": "The camera rejected the username or password. Sign in again from the notice under Settings → Devices & services."
     },
     "invalid_option": {
       "message": "{option} is not a valid option."
+    },
+    "https_required": {
+      "message": "The camera at {host} only accepts HTTPS. Reconfigure the integration with 'Use HTTPS' and the camera's login."
+    },
+    "update_failed": {
+      "message": "Unexpected answer from the camera while reading {path}: {error}"
     }
   },
   "issues": {
