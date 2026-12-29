@@ -132,11 +132,14 @@ values are polled, the fast ones every interval and the rest every 6th poll.
 
 ## Installation
 
+Requires Home Assistant **2026.6** or newer.
+
 ### HACS (recommended)
 
-1. Click the **Open in HACS** badge above, or in HACS open the menu (⋮) →
-   **Custom repositories**, add `https://github.com/Videobarista/blackmagic-camera-ha`
-   with category **Integration**.
+1. Click the **Open in HACS** badge above, or search for **Blackmagic Camera**
+   in HACS. If it doesn't show up, open the menu (⋮) → **Custom repositories**
+   and add `https://github.com/Videobarista/blackmagic-camera-ha` with category
+   **Integration**.
 2. Download **Blackmagic Camera** and restart Home Assistant.
 
 ### Manual
