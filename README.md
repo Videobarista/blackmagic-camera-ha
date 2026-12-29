@@ -61,6 +61,9 @@ nothing.
 That's it! Your camera now appears as a device with its controls and sensors.
 No discovery card? See [Adding by hand](#adding-by-hand).
 
+Up and running? [Give the project a ⭐](#like-this-integration) so I know
+it's in use.
+
 ## Use cases
 
 - **One-person studio or podcast**: start and stop recording from a
@@ -524,6 +527,18 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability.
    `custom_components/blackmagic_camera`) and restart Home Assistant.
 
 Nothing is changed on the camera when the integration is removed.
+
+## Like this integration?
+
+Everything runs locally and the integration never reports anything back, so
+I have no idea how many people use it. If it's useful to you, a ⭐ on
+[GitHub](https://github.com/Videobarista/blackmagic-camera-ha) is the
+simplest way to let me know. It costs you one click and also helps other
+Blackmagic users find the integration.
+
+Running it on a camera other than the PYXIS 6K? Let me know in an
+[issue](https://github.com/Videobarista/blackmagic-camera-ha/issues), so it
+can be added to [Supported devices](#supported-devices).
 
 ## Contributing
 
