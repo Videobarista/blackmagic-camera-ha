@@ -106,6 +106,41 @@ async def test_stream_switch(
     assert len(calls(aioclient_mock, "put", "/livestreams/0/stop")) == 1
 
 
+async def test_switches_with_unknown_state_are_unavailable(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_camera: Callable[..., None],
+    aioclient_mock: AiohttpClientMocker,
+) -> None:
+    """A switch whose state the camera doesn't report can't be toggled blind."""
+    mock_camera(
+        {
+            "/camera/colorBars": {"status": 200, "json": {}},
+            "/transports/0/record": {"status": 200, "json": {}},
+            "/livestreams/0": {"status": 200, "json": {"bitrate": 0}},
+        }
+    )
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    await _enable(hass, config_entry, "switch.pyxis_6k_stream")
+
+    for entity_id in (
+        "switch.pyxis_6k_color_bars",
+        "switch.pyxis_6k_record",
+        "switch.pyxis_6k_stream",
+    ):
+        assert hass.states.get(entity_id).state == "unavailable", entity_id
+    # Switches with a reported state stay usable
+    assert hass.states.get("switch.pyxis_6k_monitor_lcd_zebra").state in ("on", "off")
+
+    aioclient_mock.mock_calls.clear()
+    for entity_id in ("switch.pyxis_6k_color_bars", "switch.pyxis_6k_record"):
+        await _call(hass, SWITCH_DOMAIN, SERVICE_TURN_ON, entity_id)
+    assert calls(aioclient_mock, "put", "/camera/colorBars") == []
+    assert calls(aioclient_mock, "post", "/transports/0/record") == []
+
+
 @pytest.mark.usefixtures("setup_camera")
 @pytest.mark.parametrize(
     ("entity_id", "option", "path", "payload"),

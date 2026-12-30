@@ -1,5 +1,6 @@
 # Blackmagic Camera for Home Assistant
 
+<!-- ha-marketplace:exclude-start -->
 [![Release](https://img.shields.io/github/v/release/Videobarista/blackmagic-camera-ha?sort=semver)](https://github.com/Videobarista/blackmagic-camera-ha/releases)
 [![Ruff](https://github.com/Videobarista/blackmagic-camera-ha/actions/workflows/ruff.yml/badge.svg?branch=main)](https://github.com/Videobarista/blackmagic-camera-ha/actions/workflows/ruff.yml)
 [![Hassfest](https://github.com/Videobarista/blackmagic-camera-ha/actions/workflows/hassfest.yml/badge.svg?branch=main)](https://github.com/Videobarista/blackmagic-camera-ha/actions/workflows/hassfest.yml)
@@ -13,6 +14,7 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Videobarista/blackmagic-camera-ha/badge)](https://scorecard.dev/viewer/?uri=github.com/Videobarista/blackmagic-camera-ha)
 
 [![Open your Home Assistant instance and open this repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Videobarista&repository=blackmagic-camera-ha&category=integration)
+<!-- ha-marketplace:exclude-end -->
 
 **Bring your Blackmagic camera into Home Assistant.** Start and stop
 recording from a dashboard, keep an eye on battery and media, set ISO,
@@ -51,8 +53,9 @@ nothing.
 1. **Turn on network control on the camera.** In **Blackmagic Camera Setup →
    Network Access**, set **Web media manager** to **Enabled**, or to
    **Enabled with security only** for HTTPS with a login (recommended).
-2. **Install the integration.** Click the **Open in HACS** badge above,
-   download **Blackmagic Camera** and restart Home Assistant.
+2. **Install the integration.** In Home Assistant 2026.11 or newer, open
+   **Settings → Marketplace** and search for **Blackmagic Camera** (on older
+   versions, search for it in HACS). Download it and restart Home Assistant.
 3. **Add the camera.** Go to **Settings → Devices & services**. Your camera
    shows up as **Discovered**: select **Add**. The address is already filled
    in; with *security only* keep **Use HTTPS** on and enter the username and
@@ -128,6 +131,9 @@ values are polled, the fast ones every interval and the rest every 6th poll.
   return every 10 s, backing off to every 30 s; when it answers again,
   everything is refreshed and push updates resume. Going offline and coming
   back are logged once, as information.
+- **No guessing**: a value the camera doesn't report shows as unknown, never
+  as a made-up default. A slider or switch whose current value is unknown is
+  unavailable until the camera reports it, so you never set it blind.
 - **Gentle on the camera**: at most 4 requests at a time and one command at a
   time.
 - **Light on Home Assistant**: pushed changes only update the entities that
@@ -137,12 +143,12 @@ values are polled, the fast ones every interval and the rest every 6th poll.
 
 Requires Home Assistant **2026.6** or newer.
 
-### HACS (recommended)
+<!-- ha-marketplace:exclude-start -->
+### Marketplace or HACS (recommended)
 
-1. Click the **Open in HACS** badge above, or search for **Blackmagic Camera**
-   in HACS. If it doesn't show up, open the menu (⋮) → **Custom repositories**
-   and add `https://github.com/Videobarista/blackmagic-camera-ha` with category
-   **Integration**.
+1. Click the **Open in HACS** badge above. Or open **Settings → Marketplace**
+   (Home Assistant 2026.11 or newer) or HACS (older versions) and search for
+   **Blackmagic Camera**.
 2. Download **Blackmagic Camera** and restart Home Assistant.
 
 ### Manual
@@ -150,6 +156,7 @@ Requires Home Assistant **2026.6** or newer.
 1. Copy `custom_components/blackmagic_camera` into the `custom_components`
    folder of your Home Assistant configuration.
 2. Restart Home Assistant.
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration
 
@@ -255,7 +262,7 @@ Names with
 | White balance, Tint | number | Range reported by the camera |
 | Auto white balance | button | |
 | Lens iris, Lens focus, Lens zoom | number | Available when the lens can be controlled |
-| Lens autofocus | button | One-shot autofocus |
+| Lens autofocus | button | One-shot autofocus on the center of the frame |
 | Preset | select | Camera presets (`.cset`) |
 | Color bars | switch | |
 | Start prerecord | button | |
@@ -285,7 +292,8 @@ camera's own still button works; updating from an older version switches
 it off once), Focus assist mode / color / intensity, Program feed
 display, Frame guide ratio, Safe area size,
 Monitor {display} clean feed / frame guide / frame grids / safe area /
-brightness, all **Color …** correction values and **Color correction reset**.
+brightness, all **Color …** correction values and **Color correction reset**
+(sets every color correction value back to the neutral Blackmagic defaults).
 
 ### Diagnostic
 
@@ -523,7 +531,7 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability.
 ## Removal
 
 1. **Settings → Devices & services → Blackmagic Camera → ⋮ → Delete**.
-2. Remove the repository from HACS (or delete
+2. Remove **Blackmagic Camera** in the Marketplace or HACS (or delete
    `custom_components/blackmagic_camera`) and restart Home Assistant.
 
 Nothing is changed on the camera when the integration is removed.

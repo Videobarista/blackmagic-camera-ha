@@ -211,8 +211,12 @@ class CameraSwitch(BlackmagicCameraEntity, SwitchEntity):
 
     @property
     def available(self) -> bool:
-        """Return True if the switch can be used."""
-        if not super().available:
+        """Return True if the switch can be used.
+
+        A switch whose state the camera doesn't report is not offered: a
+        toggle can't show an unknown position.
+        """
+        if not super().available or self.is_on is None:
             return False
         check = self.entity_description.available_fn
         return check is None or check(self)
@@ -241,6 +245,11 @@ class RecordSwitch(BlackmagicCameraEntity, SwitchEntity):
     """Start and stop recording."""
 
     @property
+    def available(self) -> bool:
+        """Return True when the camera reports whether it is recording."""
+        return super().available and self.is_on is not None
+
+    @property
     def is_on(self) -> bool | None:
         """Return True while recording."""
         value = self.prop_field("recording")
@@ -267,6 +276,11 @@ class RecordSwitch(BlackmagicCameraEntity, SwitchEntity):
 
 class StreamSwitch(BlackmagicCameraEntity, SwitchEntity):
     """Start and stop the livestream."""
+
+    @property
+    def available(self) -> bool:
+        """Return True when the camera reports the livestream status."""
+        return super().available and self.is_on is not None
 
     @property
     def is_on(self) -> bool | None:
