@@ -19,4 +19,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235 # master (runs the latest hassfest image)
+      # Runs the same latest hassfest image as home-assistant/actions/hassfest,
+      # which the HACS default store uses. hassfest itself only fails on
+      # errors; this step fails on its warnings too and lists each one.
+      - name: Run hassfest (warnings fail too)
+        run: |
+          set -o pipefail
+          docker run --rm -v "$GITHUB_WORKSPACE://github/workspace" \
+            ghcr.io/home-assistant/hassfest 2>&1 | tee "$RUNNER_TEMP/hassfest.log"
+          if grep -E '^\* \[WARNING\] ' "$RUNNER_TEMP/hassfest.log" \
+            | sed -E 's/^\* \[WARNING\] /::error title=hassfest warning::/'; then
+            exit 1
+          fi

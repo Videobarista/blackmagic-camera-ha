@@ -19,6 +19,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa # main (runs the latest HACS image)
-        with:
-          category: integration
+      # Runs the same latest image as hacs/action, which the HACS default store
+      # uses, with the same inputs and event data. The HACS checks only fail on
+      # errors; this step fails on their warnings too and lists each one.
+      - name: HACS validation (warnings fail too)
+        env:
+          INPUT_CATEGORY: integration
+          INPUT_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          docker run --rm \
+            -e INPUT_CATEGORY -e INPUT_GITHUB_TOKEN \
+            -e GITHUB_REPOSITORY -e GITHUB_ACTOR \
+            -e GITHUB_EVENT_PATH=/github/workflow/event.json \
+            -e GITHUB_WORKSPACE=/github/workspace \
+            -v "$GITHUB_EVENT_PATH:/github/workflow/event.json:ro" \
+            -v "$GITHUB_WORKSPACE:/github/workspace" \
+            ghcr.io/hacs/action:main 2>&1 | tee "$RUNNER_TEMP/hacs.log"
+          if grep -E '^::WARNING:: ?' "$RUNNER_TEMP/hacs.log" \
+            | sed -E 's/^::WARNING:: ?/::error title=HACS warning::/'; then
+            exit 1
+          fi
