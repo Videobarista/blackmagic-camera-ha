@@ -1,6 +1,7 @@
 # Blackmagic Camera for Home Assistant
 
-<!-- ha-marketplace:exclude-start -->
+⭐ **Using or liking this integration? Give it a star on [GitHub](https://github.com/Videobarista/blackmagic-camera-ha)**, it helps others find it.
+
 [![Release](https://img.shields.io/github/v/release/Videobarista/blackmagic-camera-ha?sort=semver)](https://github.com/Videobarista/blackmagic-camera-ha/releases)
 [![Ruff](https://github.com/Videobarista/blackmagic-camera-ha/actions/workflows/ruff.yml/badge.svg?branch=main)](https://github.com/Videobarista/blackmagic-camera-ha/actions/workflows/ruff.yml)
 [![Hassfest](https://github.com/Videobarista/blackmagic-camera-ha/actions/workflows/hassfest.yml/badge.svg?branch=main)](https://github.com/Videobarista/blackmagic-camera-ha/actions/workflows/hassfest.yml)
@@ -9,11 +10,12 @@
 [![CodeQL](https://github.com/Videobarista/blackmagic-camera-ha/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/Videobarista/blackmagic-camera-ha/actions/workflows/codeql.yml)
 [![Local only](https://github.com/Videobarista/blackmagic-camera-ha/actions/workflows/local-only.yml/badge.svg?branch=main)](https://github.com/Videobarista/blackmagic-camera-ha/actions/workflows/local-only.yml)
 [![IoT class](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FVideobarista%2Fblackmagic-camera-ha%2Fmain%2Fcustom_components%2Fblackmagic_camera%2Fmanifest.json&query=%24.iot_class&label=IoT%20class&color=41BDF5)](#local-only)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/Videobarista/blackmagic-camera-ha/blob/main/LICENSE)
 [![Aligned with the Home Assistant quality scale: Gold](https://img.shields.io/badge/quality%20scale-aligned%20with%20Gold-ffd700.svg)](#quality-scale)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Videobarista/blackmagic-camera-ha/badge)](https://scorecard.dev/viewer/?uri=github.com/Videobarista/blackmagic-camera-ha)
 
-[![Open your Home Assistant instance and open this repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Videobarista&repository=blackmagic-camera-ha&category=integration)
+<!-- ha-marketplace:exclude-start -->
+[![Open this repository in the Home Assistant Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Videobarista&repository=blackmagic-camera-ha&category=integration)
 <!-- ha-marketplace:exclude-end -->
 
 **Bring your Blackmagic camera into Home Assistant.** Start and stop
@@ -146,8 +148,9 @@ Requires Home Assistant **2026.6** or newer.
 <!-- ha-marketplace:exclude-start -->
 ### Marketplace or HACS (recommended)
 
-1. Click the **Open in HACS** badge above. Or open **Settings → Marketplace**
-   (Home Assistant 2026.11 or newer) or HACS (older versions) and search for
+1. Click the **Open your Home Assistant instance** badge above to open the
+   integration in the Marketplace. Or open **Settings → Marketplace** (Home
+   Assistant 2026.11 or newer) or HACS (older versions) and search for
    **Blackmagic Camera**.
 2. Download **Blackmagic Camera** and restart Home Assistant.
 
